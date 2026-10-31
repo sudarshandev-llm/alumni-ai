@@ -54,7 +54,7 @@ def is_admin_email(email: Optional[str] = None) -> bool:
 # -------------------------------------------------------------
 OPENCODE_API_KEY = os.getenv("OPENCODE_API_KEY", "").strip()
 OPENCODE_ENDPOINT = os.getenv("OPENCODE_ENDPOINT", "https://opencode.ai/zen/v1/chat/completions").strip()
-OPENCODE_MODEL = os.getenv("OPENCODE_MODEL", "space-bunny-free").strip()
+OPENCODE_MODEL = os.getenv("OPENCODE_MODEL", "beam-free").strip()
 
 OPENCODE_ATTACHMENT_KEY = os.getenv("OPENCODE_ATTACHMENT_KEY", "").strip()
 OPENCODE_FALLBACK_KEY = os.getenv("OPENCODE_FALLBACK_KEY", "").strip()
@@ -76,7 +76,7 @@ OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen2.5:latest")
 ENABLE_OLLAMA = os.getenv("ENABLE_OLLAMA", "True").lower() in ("true", "1", "yes")
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
-GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash")
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-flash-lite-latest")
 
 GROQ_API_KEY = os.getenv("GROQ_API_KEY", "").strip()
 GROQ_MODEL = os.getenv("GROQ_MODEL", "qwen/qwen3.8-27b")

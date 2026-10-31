@@ -919,7 +919,36 @@ async def observe_and_analyze_attachments(
         except Exception as e:
             logger.warning(f"[Attachment Observer vision notice]: {e}. Falling back to text observers...")
 
-    # Path B: text dossier via observer key, with text-model fallback
+    # Path B: text dossier — prioritize fast, active providers (Gemini / Groq)
+    if GEMINI_API_KEY and HAS_GENAI:
+        try:
+            obs_report = await _call_gemini(
+                api_key=GEMINI_API_KEY,
+                model_name=GEMINI_MODEL,
+                prompt=obs_user_prompt,
+                system_instruction=obs_system_prompt
+            )
+            if obs_report and len(obs_report.strip()) > 20:
+                return obs_report.strip()
+        except Exception as ge:
+            logger.warning(f"[Attachment Observer Gemini notice]: {ge}. Falling back to Groq...")
+
+    if GROQ_API_KEY:
+        try:
+            obs_report = await _call_openai_compatible(
+                endpoint="https://api.groq.com/openai/v1/chat/completions",
+                api_key=GROQ_API_KEY,
+                model=GROQ_MODEL,
+                prompt=obs_user_prompt,
+                system_instruction=obs_system_prompt,
+                timeout=timeout,
+                max_tokens=1536
+            )
+            if obs_report and len(obs_report.strip()) > 20:
+                return obs_report.strip()
+        except Exception as ge:
+            logger.warning(f"[Attachment Observer Groq notice]: {ge}")
+
     obs_key = OPENCODE_ATTACHMENT_KEY or OPENCODE_FALLBACK_KEY or OPENCODE_KEY_3
     if obs_key:
         try:
@@ -935,20 +964,7 @@ async def observe_and_analyze_attachments(
             if obs_report and len(obs_report.strip()) > 20:
                 return obs_report.strip()
         except Exception as e:
-            logger.warning(f"[Attachment Observer (Key No. 3) notice]: {e}. Attempting Gemini fallback observer...")
-
-    if GEMINI_API_KEY and HAS_GENAI:
-        try:
-            obs_report = await _call_gemini(
-                api_key=GEMINI_API_KEY,
-                model_name=GEMINI_MODEL,
-                prompt=obs_user_prompt,
-                system_instruction=obs_system_prompt
-            )
-            if obs_report and len(obs_report.strip()) > 20:
-                return obs_report.strip()
-        except Exception as ge:
-            logger.warning(f"[Attachment Observer Gemini fallback notice]: {ge}")
+            logger.warning(f"[Attachment Observer OpenCode notice]: {e}")
     return None
 
 # -------------------------------------------------------------
@@ -1011,67 +1027,57 @@ async def generate_ai_response(
         return _rem() >= min_needed
 
     def _fast_path_open() -> bool:
-        # Once ~16s is spent on failing tiers, skip straight to the working tiers
-        return (time.time() - chain_start) < 16.0
+        # Once ~25s is spent on failing tiers, skip straight to the working tiers
+        return (time.time() - chain_start) < 25.0
 
     # User custom key passed directly from client
     client_key = (custom_api_key or "").strip()
 
-    # Primary provider tier with key rotation and a secondary fallback model.
-    zen_keys = []
-    if time.time() >= _TIER1_COOLDOWN_UNTIL:
-        if client_key and client_key.startswith("oc_sk_"):
-            zen_keys.append(client_key)
-        for _zk in (OPENCODE_API_KEY, OPENCODE_FALLBACK_KEY, OPENCODE_KEY_3):
-            if _zk and _zk not in zen_keys:
-                zen_keys.append(_zk)
-        if not zen_keys and client_key:
-            zen_keys.append(client_key)
-    else:
-        logger.info("[Tier 1: OpenCode Zen] Cooling down after repeated hard failures; skipping to the next tier.")
+    # -------------------------------------------------------------
+    # Tier 1: Groq Cloud (Ultra-Fast Free Tier ~1.4s response)
+    # -------------------------------------------------------------
+    groq_key = client_key if (client_key and client_key.startswith("gsk_")) else GROQ_API_KEY
+    if groq_key and _can():
+        try:
+            content = await _call_openai_compatible(
+                endpoint="https://api.groq.com/openai/v1/chat/completions",
+                api_key=groq_key,
+                model=GROQ_MODEL,
+                prompt=prompt,
+                system_instruction=system_instruction,
+                conversation_history=conversation_history,
+                timeout=_to(10.0)
+            )
+            return AIResponse(content, provider="groq", fallback_count=fallback_count, status="success")
+        except Exception as e:
+            logger.warning(f"[Tier 1: Groq failed]: {e}. Failing over to Gemini...")
+            fallback_count += 1
 
-    for _zi, zen_key in enumerate(zen_keys):
-        if not _can(7.0) or (time.time() - chain_start) > 14.0:
-            break
-        for _model in (OPENCODE_MODEL, BIG_PICKLE_MODEL):
-            if not _can(7.0) or (time.time() - chain_start) > 14.0:
-                break
-            try:
-                content = await _call_openai_compatible(
-                    endpoint=OPENCODE_ENDPOINT,
-                    api_key=zen_key,
-                    model=_model,
+    # -------------------------------------------------------------
+    # Tier 2: Google Gemini (Free Tier via Google AI Studio ~1.2s response)
+    # -------------------------------------------------------------
+    gem_key = client_key if (client_key and client_key.startswith("AIza")) else GEMINI_API_KEY
+    if gem_key and HAS_GENAI and _can(6.0):
+        try:
+            content = await asyncio.wait_for(
+                _call_gemini(
+                    api_key=gem_key,
+                    model_name=GEMINI_MODEL,
                     prompt=prompt,
                     system_instruction=system_instruction,
-                    conversation_history=conversation_history,
-                    timeout=_to(10.0)
-                )
-                if _model == BIG_PICKLE_MODEL and _model != OPENCODE_MODEL:
-                    provider_name = f"opencode_big_pickle_key{_zi + 1}"
-                else:
-                    provider_name = "opencode_zen" if _zi == 0 else f"opencode_zen_key{_zi + 1}"
-                _TIER1_POLICY_FAILURES = 0
-                return AIResponse(content, provider=provider_name, fallback_count=fallback_count, status="success")
-            except Exception as e:
-                fallback_count += 1
-                if _model == BIG_PICKLE_MODEL:
-                    logger.warning(f"[Tier 1: OpenCode Zen key #{_zi + 1} Big Pickle cooldown fallback failed]: {e}. Moving to next key/tier...")
-                elif _is_cooldown_error(e) and BIG_PICKLE_MODEL != OPENCODE_MODEL:
-                    logger.warning(f"[Tier 1: OpenCode Zen key #{_zi + 1} model '{_model}' cooldown/rate-limited]: {e}. Retrying this key with Big Pickle...")
-                    continue
-                else:
-                    _TIER1_POLICY_FAILURES += 1
-                    if _TIER1_POLICY_FAILURES >= 3:
-                        _TIER1_COOLDOWN_UNTIL = time.time() + 600.0
-                        logger.warning("[Tier 1: OpenCode Zen] Repeated hard failures — cooling down this tier for 10 minutes.")
-                    logger.warning(f"[Tier 1: OpenCode Zen key #{_zi + 1} model '{_model}' policy failure]: {e}. Skipping Big Pickle (not a cooldown), next key...")
-                    break
+                    conversation_history=conversation_history
+                ),
+                timeout=max(5.0, min(_rem() - 3.0, 30.0))
+            )
+            return AIResponse(content, provider="gemini_free", fallback_count=fallback_count, status="success")
+        except Exception as e:
+            logger.warning(f"[Tier 2: Gemini failed]: {e}. Failing over to OpenRouter...")
+            fallback_count += 1
 
-    if zen_keys:
-        logger.warning("[Tier 1: OpenCode Zen] All keys exhausted. Failing over to Tier 2...")
-
-    # Provider tier
-    or_key = client_key or OPENROUTER_API_KEY
+    # -------------------------------------------------------------
+    # Tier 3: OpenRouter Free Models
+    # -------------------------------------------------------------
+    or_key = client_key if (client_key and client_key.startswith("sk-or-")) else OPENROUTER_API_KEY
     if or_key and _can() and _fast_path_open():
         try:
             content = await _call_openai_compatible(
@@ -1082,32 +1088,59 @@ async def generate_ai_response(
                 system_instruction=system_instruction,
                 conversation_history=conversation_history,
                 extra_headers={"HTTP-Referer": "https://alumni.ai", "X-Title": "Alumni AI"},
-                timeout=_to(12.0)
+                timeout=_to(14.0)
             )
             return AIResponse(content, provider="openrouter_free", fallback_count=fallback_count, status="success")
         except Exception as e:
-            logger.warning(f"[Tier 2: OpenRouter free failed]: {e}. Failing over to Tier 3...")
+            logger.warning(f"[Tier 3: OpenRouter free failed]: {e}. Failing over to OpenCode Zen...")
             fallback_count += 1
 
-    # Provider tier
-    groq_key = client_key or GROQ_API_KEY
-    if GROQ_API_KEY and _can() and _fast_path_open():
-        try:
-            content = await _call_openai_compatible(
-                endpoint="https://api.groq.com/openai/v1/chat/completions",
-                api_key=groq_key,
-                model=GROQ_MODEL,
-                prompt=prompt,
-                system_instruction=system_instruction,
-                conversation_history=conversation_history,
-                timeout=_to(8.0)
-            )
-            return AIResponse(content, provider="groq", fallback_count=fallback_count, status="success")
-        except Exception as e:
-            logger.warning(f"[Tier 2b: Groq free failed]: {e}. Failing over to Gemini...")
-            fallback_count += 1
+    # -------------------------------------------------------------
+    # Tier 4: OpenCode Zen (Reasoning Brain with auto-cooldown protection)
+    # -------------------------------------------------------------
+    zen_keys = []
+    if time.time() >= _TIER1_COOLDOWN_UNTIL and _fast_path_open():
+        if client_key and client_key.startswith("oc_sk_"):
+            zen_keys.append(client_key)
+        for _zk in (OPENCODE_API_KEY, OPENCODE_FALLBACK_KEY, OPENCODE_KEY_3):
+            if _zk and _zk not in zen_keys:
+                zen_keys.append(_zk)
 
-    # Provider tier
+    for _zi, zen_key in enumerate(zen_keys):
+        if not _can(7.0) or (time.time() - chain_start) > 22.0:
+            break
+        for _model in (OPENCODE_MODEL, BIG_PICKLE_MODEL):
+            if not _can(7.0) or (time.time() - chain_start) > 22.0:
+                break
+            try:
+                content = await _call_openai_compatible(
+                    endpoint=OPENCODE_ENDPOINT,
+                    api_key=zen_key,
+                    model=_model,
+                    prompt=prompt,
+                    system_instruction=system_instruction,
+                    conversation_history=conversation_history,
+                    timeout=_to(8.0)
+                )
+                if _model == BIG_PICKLE_MODEL and _model != OPENCODE_MODEL:
+                    provider_name = f"opencode_big_pickle_key{_zi + 1}"
+                else:
+                    provider_name = "opencode_zen" if _zi == 0 else f"opencode_zen_key{_zi + 1}"
+                _TIER1_POLICY_FAILURES = 0
+                return AIResponse(content, provider=provider_name, fallback_count=fallback_count, status="success")
+            except Exception as e:
+                fallback_count += 1
+                _TIER1_POLICY_FAILURES += 1
+                if _TIER1_POLICY_FAILURES >= 2 or "free usage limit" in str(e).lower():
+                    _TIER1_COOLDOWN_UNTIL = time.time() + 900.0  # 15 min cooldown
+                    logger.warning(f"[Tier 4: OpenCode Zen quota reached]: {e}. Cooling down tier for 15 minutes.")
+                    break
+                logger.warning(f"[Tier 4: OpenCode Zen key #{_zi + 1} notice]: {e}. Moving to next key...")
+                break
+
+    # -------------------------------------------------------------
+    # Tier 5: Qwen
+    # -------------------------------------------------------------
     qwen_key = client_key or QWEN_API_KEY
     if qwen_key and _can() and _fast_path_open():
         try:
@@ -1122,10 +1155,12 @@ async def generate_ai_response(
             )
             return AIResponse(content, provider="qwen", fallback_count=fallback_count, status="success")
         except Exception as e:
-            logger.warning(f"[Tier 3: Qwen failed]: {e}. Failing over to Tier 4...")
+            logger.warning(f"[Tier 5: Qwen failed]: {e}. Failing over to Tier 6...")
             fallback_count += 1
 
-    # Provider tier
+    # -------------------------------------------------------------
+    # Tier 6: Ollama (Local or Nest server)
+    # -------------------------------------------------------------
     if ENABLE_OLLAMA and _can(5.0) and _fast_path_open():
         try:
             content = await _call_ollama(
@@ -1134,31 +1169,11 @@ async def generate_ai_response(
                 prompt=prompt,
                 system_instruction=system_instruction,
                 conversation_history=conversation_history,
-                timeout=5.0
+                timeout=2.0
             )
             return AIResponse(content, provider="ollama", fallback_count=fallback_count, status="success")
         except Exception as e:
-            logger.debug(f"[Tier 4: Ollama unavailable]: {e}. Continuing chain...")
-            # don't increment fallback_count if the local provider simply wasn't running
-
-    # Provider tier
-    gem_key = GEMINI_API_KEY if (not client_key or client_key.startswith("oc_sk_")) else client_key
-    if gem_key and HAS_GENAI and _can(8.0):
-        try:
-            content = await asyncio.wait_for(
-                _call_gemini(
-                    api_key=gem_key,
-                    model_name=GEMINI_MODEL,
-                    prompt=prompt,
-                    system_instruction=system_instruction,
-                    conversation_history=conversation_history
-                ),
-                timeout=max(5.0, min(_rem() - 3.0, 40.0))
-            )
-            return AIResponse(content, provider="gemini_free", fallback_count=fallback_count, status="success")
-        except Exception as e:
-            logger.warning(f"[Tier 5: Gemini failed]: {e}. Failing over to Tier 6...")
-            fallback_count += 1
+            logger.debug(f"[Tier 6: Ollama unavailable]: {e}. Continuing chain...")
 
     # Provider tier
     if CEREBRAS_API_KEY and _can():
