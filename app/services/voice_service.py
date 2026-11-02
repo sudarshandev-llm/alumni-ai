@@ -3,7 +3,7 @@ import re
 import logging
 import httpx
 from app.services.ai_service import generate_ai_response, clean_ai_response, BASE_SYSTEM_INSTRUCTION
-from app.database import get_messages_by_session, save_message
+from app.database import get_messages_by_session, save_message, get_session_by_id_and_user
 
 logger = logging.getLogger("AlumniAI.May")
 from app.config import (
@@ -297,16 +297,19 @@ async def process_voice_query(
 
     # 6. Load Conversation History for Contextual Memory
     conv_history: Optional[List[Dict[str, str]]] = conversation_history
-    if not conv_history and session_id and user and user.get("id"):
+    if not conv_history and session_id:
         try:
-            past_msgs = get_messages_by_session(session_id, user_id=user["id"])
-            if past_msgs:
-                conv_history = [
-                    {"sender": m.get("sender", "user"), "content": m.get("content", "")}
-                    for m in past_msgs[-6:]
-                ]
+            # If user context is provided, ensure session ownership before loading
+            sess = get_session_by_id_and_user(session_id, user["id"]) if (user and user.get("id")) else True
+            if sess:
+                past_msgs = get_messages_by_session(session_id)
+                if past_msgs:
+                    conv_history = [
+                        {"sender": m.get("sender", "user"), "content": m.get("content", "")}
+                        for m in past_msgs[-6:]
+                    ]
         except Exception as e:
-            print(f"[May Voice Context] Notice loading history: {e}")
+            logger.warning(f"[May Voice Context] Notice loading history: {e}")
 
     # 7. Build Mode and Instruction Context
     mode_tone = {
