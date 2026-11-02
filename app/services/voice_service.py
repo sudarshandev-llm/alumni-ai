@@ -8,7 +8,8 @@ from app.database import (
     get_messages_by_session,
     save_message,
     get_session_by_id_and_user,
-    get_user_memories
+    get_user_memories,
+    add_user_memory
 )
 
 # In-memory TTL cache for voice session ownership and recent history (avoids DB roundtrips)
@@ -132,6 +133,74 @@ def validate_stt_transcript(text: str, stt_metadata: Optional[Dict[str, Any]] = 
                 pass
 
     return True, "valid"
+
+def extract_and_save_voice_memory(
+    user: Optional[Dict[str, Any]],
+    query: str,
+    stt_metadata: Optional[Dict[str, Any]] = None
+) -> List[Dict[str, Any]]:
+    """
+    Extracts salient user facts from the voice query and saves them to user_memories.
+    - Skips guest users
+    - Skips low-confidence transcripts
+    - Uses zero-latency regex extraction (0 tokens, 0 rate limit cost)
+    - Emits clear log lines for every save, skip, or failure
+    """
+    if not user or not user.get("id"):
+        return []
+
+    user_id = str(user.get("id", ""))
+    is_guest = user.get("login_method") == "guest" or user_id.startswith("guest_")
+    if is_guest:
+        logger.info(f"[May Memory Skip] Guest user ({user_id}), skipping memory save.")
+        return []
+
+    if stt_metadata:
+        avg_logprob = stt_metadata.get("avg_logprob")
+        if avg_logprob is not None:
+            try:
+                if float(avg_logprob) < -0.7:
+                    logger.info(f"[May Memory Skip] Low-confidence transcript (avg_logprob={avg_logprob} < -0.7), skipping memory save.")
+                    return []
+            except (ValueError, TypeError):
+                pass
+        no_speech_prob = stt_metadata.get("no_speech_prob")
+        if no_speech_prob is not None:
+            try:
+                if float(no_speech_prob) > 0.4:
+                    logger.info(f"[May Memory Skip] Low-confidence transcript (no_speech_prob={no_speech_prob} > 0.4), skipping memory save.")
+                    return []
+            except (ValueError, TypeError):
+                pass
+        confidence = stt_metadata.get("confidence")
+        if confidence is not None:
+            try:
+                if float(confidence) < 0.65:
+                    logger.info(f"[May Memory Skip] Low-confidence transcript (confidence={confidence} < 0.65), skipping memory save.")
+                    return []
+            except (ValueError, TypeError):
+                pass
+
+    saved = []
+    patterns = (
+        r"(?:^|[\w\s,]*?\b)(?:remember\s+that|remember\s*[:,]|\/remember)\s+(.+)$",
+        r"\b(?:my name is|i am called|call me|i'?m working on|i am working on|my project is|i study|i am currently(?: a| learning)|i'm currently(?: a| learning)|i live in|i am from|my favorite\s+\w+\s+is|i prefer|i like)\b[^.!?\n]{2,220}"
+    )
+    for pat in patterns:
+        for m in re.finditer(pat, query, flags=re.IGNORECASE):
+            fact = m.group(1) if m.lastindex else m.group(0)
+            clean_fact = fact.strip().rstrip(".").strip()
+            if len(clean_fact) >= 3:
+                try:
+                    res = add_user_memory(user_id, clean_fact, source="voice_auto")
+                    if res:
+                        logger.info(f"[May Memory Save] User: {user_id} | Memory: '{clean_fact}' (source: voice_auto)")
+                        saved.append(res)
+                    else:
+                        logger.info(f"[May Memory Save] Memory already exists or capacity reached for user {user_id}: '{clean_fact}'")
+                except Exception as e:
+                    logger.error(f"[May Memory Error] Failed to save memory for user {user_id}: {e}", exc_info=True)
+    return saved
 
 logger = logging.getLogger("AlumniAI.May")
 from app.config import (
@@ -471,13 +540,14 @@ async def process_voice_query(
     memory_context = ""
     if user and user.get("id") and not is_guest:
         try:
+            extract_and_save_voice_memory(user, clean_query, stt_metadata=stt_metadata)
             mems = get_user_memories(user["id"])
             if mems:
                 top_mems = [m.get("content", "").strip()[:100] for m in mems[:3] if m.get("content")]
                 if top_mems:
                     memory_context = "\n".join(f"- {c}" for c in top_mems)
         except Exception as e:
-            logger.debug(f"[May Voice Memory] Notice loading memories: {e}")
+            logger.error(f"[May Memory Error] Error updating/loading memories for user {user.get('id')}: {e}", exc_info=True)
 
     # 7. Build Mode and Instruction Context (Compact Voice Persona)
     mode_tone = {

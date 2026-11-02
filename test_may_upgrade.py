@@ -12,9 +12,12 @@ from app.services.voice_service import (
     STOP_WORDS,
     ACK_WORDS
 )
+from app.database import init_db, save_user
 from app.services.ai_service import fallback_generate, clean_ai_response
 
 async def run_tests():
+    init_db()
+    save_user("test_user_1", "Aarav", "aarav@example.com", "google", False)
     print("=" * 60)
     print("RUNNING MAY VOICE ASSISTANT COMPREHENSIVE VERIFICATION SUITE")
     print("=" * 60)
@@ -117,6 +120,50 @@ async def run_tests():
     assert_test(
         "Kaustubh" in matched_text and "WhatsApp" in matched_text and "Alumni" in matched_text,
         f"Scenario 14: Fuzzy contact matching correctly standardizes names ({matched_text})"
+    )
+
+    # Scenario 15: Voice Memory Save for authenticated user
+    from app.database import get_user_memories, clear_user_memories
+    clear_user_memories("test_user_1")
+    await process_voice_query(
+        "May, remember that my project is Neural Engine",
+        mode="professional",
+        user=auth_user,
+        stt_metadata={"avg_logprob": -0.15, "no_speech_prob": 0.05}
+    )
+    user_mems = get_user_memories("test_user_1")
+    mem_contents = [m["content"] for m in user_mems]
+    assert_test(
+        any("my project is Neural Engine" in c or "Neural Engine" in c for c in mem_contents),
+        f"Scenario 15: Voice query saves facts into user_memories for authenticated users ({mem_contents})"
+    )
+
+    # Scenario 16: Voice Memory Skip for guest users
+    clear_user_memories("guest_123")
+    await process_voice_query(
+        "Remember that I live in Pune",
+        mode="professional",
+        user=guest_user,
+        stt_metadata={"avg_logprob": -0.1, "no_speech_prob": 0.05}
+    )
+    guest_mems = get_user_memories("guest_123")
+    assert_test(
+        len(guest_mems) == 0,
+        f"Scenario 16: Guest user memories are skipped and never stored ({guest_mems})"
+    )
+
+    # Scenario 17: Voice Memory Skip for low-confidence transcripts
+    clear_user_memories("test_user_1")
+    await process_voice_query(
+        "Remember that I like quantum computing",
+        mode="professional",
+        user=auth_user,
+        stt_metadata={"avg_logprob": -0.85, "no_speech_prob": 0.05}
+    )
+    low_conf_mems = get_user_memories("test_user_1")
+    assert_test(
+        len(low_conf_mems) == 0,
+        f"Scenario 17: Low-confidence transcript skips memory save (logprob=-0.85 < -0.7)"
     )
 
     print("=" * 60)
