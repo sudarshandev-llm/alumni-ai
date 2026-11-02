@@ -87,6 +87,38 @@ async def run_tests():
     res_offline = await process_voice_query("Hello May", speaker="unknown_speaker", language="en-IN")
     assert_test(res_offline.get("reply") is not None and res_offline.get("provider") in ["sarvam_bulbul_neural", "webspeech_fallback"], "Scenario 12: Application never crashes on TTS failure; provides graceful audio fallback")
 
+    # Scenario 13: STT Quality Guard (rejection outside en/hi/mr, low logprob, high no_speech_prob, or repetition)
+    res_stt_rej = await process_voice_query(
+        "foreign language query",
+        mode="professional",
+        stt_metadata={"language": "es", "avg_logprob": -0.2, "no_speech_prob": 0.05}
+    )
+    res_stt_logprob = await process_voice_query(
+        "muffled voice",
+        mode="professional",
+        stt_metadata={"language": "en", "avg_logprob": -1.45, "no_speech_prob": 0.1}
+    )
+    res_stt_rep = await process_voice_query(
+        "hello hello hello hello hello",
+        mode="professional",
+        stt_metadata={"language": "en", "avg_logprob": -0.1, "no_speech_prob": 0.01}
+    )
+    assert_test(
+        res_stt_rej.get("reply") == "samjha nahi, phir se bolo" and
+        res_stt_logprob.get("reply") == "samjha nahi, phir se bolo" and
+        res_stt_rep.get("reply") == "samjha nahi, phir se bolo" and
+        res_stt_rej.get("provider") == "stt_rejected",
+        "Scenario 13: STT Quality Guard rejects invalid transcripts with 'samjha nahi, phir se bolo' without brain/tool call"
+    )
+
+    # Scenario 14: Fuzzy contact-name matching
+    from app.services.voice_service import apply_fuzzy_contact_matching
+    matched_text = apply_fuzzy_contact_matching("send message to kaustub on watsapp about alumi")
+    assert_test(
+        "Kaustubh" in matched_text and "WhatsApp" in matched_text and "Alumni" in matched_text,
+        f"Scenario 14: Fuzzy contact matching correctly standardizes names ({matched_text})"
+    )
+
     print("=" * 60)
     print(f"VERIFICATION COMPLETE: {passed}/{total} TESTS PASSED ({int(passed/total*100)}%)")
     print("=" * 60)

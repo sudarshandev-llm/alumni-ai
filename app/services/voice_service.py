@@ -42,6 +42,97 @@ def append_cached_voice_session(session_id: str, message: Dict[str, Any]):
     _VOICE_SESSION_CACHE[session_id]["messages"].append(message)
     _VOICE_SESSION_CACHE[session_id]["ts"] = time.time()
 
+import difflib
+
+# STT Conditioning Vocabulary & Fuzzy Contact Matching
+STT_VOCABULARY_PROMPT = "May, Kaustubh, WhatsApp, Alumni, Sudarshan, Soham, Python, FastAPI, React, settings, terminal"
+DEFAULT_CONTACTS = ["May", "Kaustubh", "WhatsApp", "Alumni", "Sudarshan", "Soham"]
+
+def apply_fuzzy_contact_matching(text: str, custom_contacts: Optional[List[str]] = None) -> str:
+    """Fuzzy-matches names and keywords (e.g. Kaustubh, WhatsApp, Alumni) against known contacts."""
+    if not text:
+        return text
+    contacts = list(DEFAULT_CONTACTS)
+    if custom_contacts:
+        for c in custom_contacts:
+            if c not in contacts:
+                contacts.append(c)
+
+    words = text.split()
+    matched_words = []
+    for w in words:
+        clean_w = re.sub(r'^[^\w]+|[^\w]+$', '', w)
+        if len(clean_w) >= 3:
+            # Common phonetic variants mapping
+            low_w = clean_w.lower()
+            if low_w in ("kaustub", "kostub", "kaustubh", "kostubh"):
+                w = w.replace(clean_w, "Kaustubh")
+            elif low_w in ("whatsapp", "watsapp", "whatsap", "watsap", "wa"):
+                w = w.replace(clean_w, "WhatsApp")
+            elif low_w in ("alumni", "alumi", "alumni.ai"):
+                w = w.replace(clean_w, "Alumni")
+            else:
+                matches = difflib.get_close_matches(clean_w, contacts, n=1, cutoff=0.75)
+                if matches:
+                    w = w.replace(clean_w, matches[0])
+        matched_words.append(w)
+    return " ".join(matched_words)
+
+def is_repetition(text: str) -> bool:
+    """Detects repetitive loops and hallucinated phrases common in low-confidence STT."""
+    if not text:
+        return False
+    words = text.strip().lower().split()
+    if len(words) >= 3:
+        for i in range(len(words) - 2):
+            if words[i] == words[i+1] == words[i+2]:
+                return True
+        if len(words) >= 6:
+            for i in range(len(words) - 5):
+                if words[i:i+2] == words[i+2:i+4] == words[i+4:i+6]:
+                    return True
+    return False
+
+def validate_stt_transcript(text: str, stt_metadata: Optional[Dict[str, Any]] = None) -> tuple[bool, str]:
+    """
+    Validates STT transcripts against quality constraints:
+    - Language must be pinned within allowed set: en, hi, mr
+    - avg_logprob must not be below threshold (< -1.0)
+    - no_speech_prob must not exceed threshold (> 0.6)
+    - Text must not be hallucinated repetition/loop
+    Returns (is_valid, reason)
+    """
+    if not text or not text.strip():
+        return False, "empty_transcript"
+
+    if is_repetition(text):
+        return False, "repetition_detected"
+
+    if stt_metadata:
+        lang = str(stt_metadata.get("language") or "").lower().strip()
+        if lang:
+            allowed_langs = {"en", "hi", "mr", "english", "hindi", "marathi", "en-in", "hi-in", "mr-in"}
+            if lang not in allowed_langs:
+                return False, f"language_not_allowed: {lang}"
+
+        avg_logprob = stt_metadata.get("avg_logprob")
+        if avg_logprob is not None:
+            try:
+                if float(avg_logprob) < -1.0:
+                    return False, f"low_avg_logprob: {avg_logprob}"
+            except (ValueError, TypeError):
+                pass
+
+        no_speech_prob = stt_metadata.get("no_speech_prob")
+        if no_speech_prob is not None:
+            try:
+                if float(no_speech_prob) > 0.6:
+                    return False, f"high_no_speech_prob: {no_speech_prob}"
+            except (ValueError, TypeError):
+                pass
+
+    return True, "valid"
+
 logger = logging.getLogger("AlumniAI.May")
 from app.config import (
     SARVAM_API_KEY,
@@ -245,10 +336,11 @@ async def process_voice_query(
     custom_api_key: Optional[str] = None,
     speaker: Optional[str] = None,
     language: Optional[str] = None,
-    conversation_history: Optional[List[Dict[str, str]]] = None
+    conversation_history: Optional[List[Dict[str, str]]] = None,
+    stt_metadata: Optional[Dict[str, Any]] = None
 ) -> Dict[str, Any]:
-    clean_query = (query or "").strip()
-    if not clean_query:
+    raw_query = (query or "").strip()
+    if not raw_query:
         return {
             "reply": "I'm listening.",
             "audio_text": "I'm listening.",
@@ -258,6 +350,26 @@ async def process_voice_query(
             "should_speak": True,
             "action": None,
             "language": "en-IN"
+        }
+
+    # 0A. Apply fuzzy contact-name matching (Kaustubh, WhatsApp, Alumni, etc.)
+    matched_query = apply_fuzzy_contact_matching(raw_query)
+    clean_query = matched_query.strip()
+
+    # 0B. Validate STT quality constraints (reject outside en/hi/mr, low logprob, high no-speech, repetition)
+    is_valid, reject_reason = validate_stt_transcript(clean_query, stt_metadata=stt_metadata)
+    if not is_valid and reject_reason != "empty_transcript":
+        logger.warning(f"[May STT Guard] Rejected voice query '{clean_query}': {reject_reason}")
+        rejection_reply = "samjha nahi, phir se bolo"
+        return {
+            "reply": rejection_reply,
+            "audio_text": rejection_reply,
+            "audio_base64": None,
+            "provider": "stt_rejected",
+            "mode": mode,
+            "should_speak": True,
+            "action": None,
+            "language": "hi-IN"
         }
 
     lang_detected = language if (language and language != "auto") else detect_query_language(clean_query)
