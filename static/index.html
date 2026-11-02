@@ -6189,6 +6189,11 @@
                 return;
             }
 
+            if (window.mayVoiceAbortController) {
+                try { window.mayVoiceAbortController.abort(); } catch(e) {}
+                window.mayVoiceAbortController = null;
+            }
+            stopCurrentSpeechAudio();
             if (window.speechSynthesis) window.speechSynthesis.cancel();
             stopEqualizerAnimation();
 
@@ -6282,6 +6287,10 @@
         }
 
         async function triggerMayVoiceQuery(query) {
+            if (window.mayVoiceAbortController) {
+                try { window.mayVoiceAbortController.abort(); } catch(e) {}
+            }
+            window.mayVoiceAbortController = new AbortController();
             setVoiceVisualizer('thinking');
             const maySub = document.getElementById('voice-may-subtitle') || document.getElementById('voice-may-subtitle');
             if (maySub) maySub.textContent = "Thinking...";
@@ -6301,7 +6310,8 @@
                 const resp = await fetch('/api/voice/query', {
                     method: 'POST',
                     headers: getAuthHeaders(),
-                    body: JSON.stringify(payload)
+                    body: JSON.stringify(payload),
+                    signal: window.mayVoiceAbortController ? window.mayVoiceAbortController.signal : undefined
                 });
 
                 if (resp.ok) {
@@ -6337,6 +6347,10 @@
                     speakMayVoice(errReply);
                 }
             } catch(e) {
+                if (e.name === 'AbortError') {
+                    console.log("[May] Previous voice turn aborted by barge-in.");
+                    return;
+                }
                 console.error("May voice query error:", e);
                 const failReply = "I heard you, but lost connection to the server. Please check your internet!";
                 if (maySub) maySub.textContent = `"${failReply}"`;
