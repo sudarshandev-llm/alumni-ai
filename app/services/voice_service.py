@@ -1,9 +1,46 @@
 from typing import Optional, Dict, Any, List
 import re
+import time
 import logging
 import httpx
-from app.services.ai_service import generate_ai_response, clean_ai_response, BASE_SYSTEM_INSTRUCTION
-from app.database import get_messages_by_session, save_message, get_session_by_id_and_user
+from app.services.ai_service import generate_ai_response, clean_ai_response
+from app.database import (
+    get_messages_by_session,
+    save_message,
+    get_session_by_id_and_user,
+    get_user_memories
+)
+
+# In-memory TTL cache for voice session ownership and recent history (avoids DB roundtrips)
+_VOICE_SESSION_CACHE: Dict[str, Dict[str, Any]] = {}
+_VOICE_CACHE_TTL = 300.0  # 5 minutes
+
+def get_cached_voice_session(session_id: str, user_id: Optional[str]) -> Optional[List[Dict[str, Any]]]:
+    if not session_id:
+        return None
+    now = time.time()
+    cached = _VOICE_SESSION_CACHE.get(session_id)
+    if cached and (now - cached.get("ts", 0) < _VOICE_CACHE_TTL):
+        if user_id and cached.get("user_id") and cached.get("user_id") != user_id:
+            return None
+        cached["ts"] = now
+        return cached.get("messages", [])
+    return None
+
+def set_cached_voice_session(session_id: str, user_id: Optional[str], messages: List[Dict[str, Any]]):
+    if not session_id:
+        return
+    _VOICE_SESSION_CACHE[session_id] = {
+        "user_id": user_id,
+        "messages": list(messages),
+        "ts": time.time()
+    }
+
+def append_cached_voice_session(session_id: str, message: Dict[str, Any]):
+    if not session_id or session_id not in _VOICE_SESSION_CACHE:
+        return
+    _VOICE_SESSION_CACHE[session_id]["messages"].append(message)
+    _VOICE_SESSION_CACHE[session_id]["ts"] = time.time()
 
 logger = logging.getLogger("AlumniAI.May")
 from app.config import (
@@ -295,23 +332,42 @@ async def process_voice_query(
             user_name = raw_name
             is_guest = False
 
-    # 6. Load Conversation History for Contextual Memory
+    # 6. Load Conversation History for Contextual Memory (Cached in-memory per voice session)
     conv_history: Optional[List[Dict[str, str]]] = conversation_history
     if not conv_history and session_id:
         try:
-            # If user context is provided, ensure session ownership before loading
-            sess = get_session_by_id_and_user(session_id, user["id"]) if (user and user.get("id")) else True
-            if sess:
-                past_msgs = get_messages_by_session(session_id)
-                if past_msgs:
-                    conv_history = [
-                        {"sender": m.get("sender", "user"), "content": m.get("content", "")}
-                        for m in past_msgs[-6:]
-                    ]
+            cached_msgs = get_cached_voice_session(session_id, user.get("id") if user else None)
+            if cached_msgs is not None:
+                past_msgs = cached_msgs
+            else:
+                sess = get_session_by_id_and_user(session_id, user["id"]) if (user and user.get("id")) else True
+                if sess:
+                    past_msgs = get_messages_by_session(session_id)
+                    set_cached_voice_session(session_id, user.get("id") if user else None, past_msgs)
+                else:
+                    past_msgs = []
+            if past_msgs:
+                # Cap to last 4-6 turns, with max 250 chars per message to enforce ~1.5K token ceiling
+                conv_history = [
+                    {"sender": m.get("sender", "user"), "content": str(m.get("content", ""))[:250]}
+                    for m in past_msgs[-6:]
+                ]
         except Exception as e:
             logger.warning(f"[May Voice Context] Notice loading history: {e}")
 
-    # 7. Build Mode and Instruction Context
+    # 6B. Load Top-N Memories for authenticated user (compact, top 3 facts)
+    memory_context = ""
+    if user and user.get("id") and not is_guest:
+        try:
+            mems = get_user_memories(user["id"])
+            if mems:
+                top_mems = [m.get("content", "").strip()[:100] for m in mems[:3] if m.get("content")]
+                if top_mems:
+                    memory_context = "\n".join(f"- {c}" for c in top_mems)
+        except Exception as e:
+            logger.debug(f"[May Voice Memory] Notice loading memories: {e}")
+
+    # 7. Build Mode and Instruction Context (Compact Voice Persona)
     mode_tone = {
         "professional": "ACTIVE MODE: PROFESSIONAL. Maintain articulate, clear, and structured communication with professional poise.",
         "basic": "ACTIVE MODE: BASIC. Explain intuitively and simply with clean analogies. Avoid overwhelming jargon.",
@@ -335,16 +391,29 @@ async def process_voice_query(
          "CADENCE CONSTRAINT: Provide a direct, natural spoken response in 1 to 3 clear sentences.")
     )
 
+    # Compact persona for voice: Do NOT include massive BASE_SYSTEM_INSTRUCTION to respect Groq ITPM limits
     augmented_system_prompt = (
-        f"{BASE_SYSTEM_INSTRUCTION}\n\n"
         f"{MAY_CORE_SYSTEM_PROMPT}\n\n"
         f"{mode_tone}\n"
         f"{identity_clause}\n"
         f"{length_guidance}\n"
         f"DETECTED USER LANGUAGE: {lang_detected} ({'Natural Indian Hinglish / Hindi' if is_hindi else 'Natural Indian English'}). Match this language in your response."
     )
+    if memory_context:
+        augmented_system_prompt += f"\n\nUSER MEMORIES (Top relevant context):\n{memory_context}"
 
-    augmented_user_prompt = f"[SPOKEN VOICE QUERY from user]: {clean_query}"
+    # Log token count per section (system prompt, memory, history, tools)
+    tokens_sys = max(1, len(augmented_system_prompt) // 4)
+    tokens_mem = max(0, len(memory_context) // 4) if memory_context else 0
+    tokens_hist = sum(max(1, len(m.get("content", "")) // 4) for m in (conv_history or []))
+    tokens_tools = 0  # Voice mode uses deterministic router and direct action handlers, 0 schema tokens
+    tokens_prompt = max(1, len(clean_query) // 4)
+    tokens_total = tokens_sys + tokens_mem + tokens_hist + tokens_tools + tokens_prompt
+
+    logger.info(
+        f"[May Prompt Tokens] System: {tokens_sys}, Memory: {tokens_mem}, "
+        f"History: {tokens_hist}, Tools: {tokens_tools}, Total: {tokens_total}"
+    )
 
     # 8. Generate AI Response
     logger.info(f"[May Diagnostics] (1) User Message: {clean_query}")
@@ -372,6 +441,8 @@ async def process_voice_query(
         try:
             save_message(session_id, "user", clean_query, mode=mode)
             save_message(session_id, "assistant", formatted_reply, mode=mode)
+            append_cached_voice_session(session_id, {"sender": "user", "content": clean_query})
+            append_cached_voice_session(session_id, {"sender": "assistant", "content": formatted_reply})
         except Exception as e:
             print(f"[May Voice Session Persistence] Notice: {e}")
 

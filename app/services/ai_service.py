@@ -983,11 +983,30 @@ def _is_cooldown_error(e: Exception) -> bool:
     s = str(e).lower()
     return "rate limit" in s or "cooldown" in s or "timeout" in s or "timed out" in s
 
-# Circuit breaker for providers that fail fast with a hard policy/model error.
-# Without this, every chat request pays the full retry cost for a provider that
-# is known to be rejecting requests, which makes the assistant feel slow.
+# Circuit breaker for providers that fail fast with a hard policy/model error
+# or hit rate limits (429, ITPM limits, quota limits).
+# Skips rate-limited tiers for 60s so subsequent turns do not pay timeout/error costs.
 _TIER1_COOLDOWN_UNTIL = 0.0
 _TIER1_POLICY_FAILURES = 0
+_TIER_CIRCUIT_BREAKERS: Dict[str, float] = {}
+
+def is_tier_circuit_broken(tier_name: str) -> bool:
+    skip_until = _TIER_CIRCUIT_BREAKERS.get(tier_name, 0.0)
+    return time.time() < skip_until
+
+def trip_tier_circuit_breaker(tier_name: str, duration: float = 60.0, reason: str = ""):
+    _TIER_CIRCUIT_BREAKERS[tier_name] = time.time() + duration
+    logger.warning(f"[CircuitBreaker] Tier '{tier_name}' skipped for {duration}s. Reason: {reason}")
+
+def _check_and_trip_tier(tier_name: str, error: Exception, duration: float = 60.0):
+    err_str = str(error).lower()
+    if any(m in err_str for m in [
+        "429", "rate limit", "too many requests", "rate_limit_exceeded",
+        "itpm limit", "request too large", "resource has been exhausted",
+        "quota exceeded", "exceeded your current quota"
+    ]):
+        trip_tier_circuit_breaker(tier_name, duration, reason=str(error)[:140])
+
 
 
 async def generate_ai_response(
@@ -1037,7 +1056,11 @@ async def generate_ai_response(
     # Tier 1: Groq Cloud (Ultra-Fast Free Tier ~1.4s response)
     # -------------------------------------------------------------
     groq_key = client_key if (client_key and client_key.startswith("gsk_")) else GROQ_API_KEY
-    if groq_key and _can():
+    if is_tier_circuit_broken("groq"):
+        rem = max(0.0, _TIER_CIRCUIT_BREAKERS["groq"] - time.time())
+        logger.info(f"[CircuitBreaker] Skipping tier 'groq' ({rem:.1f}s cooldown remaining)")
+        fallback_count += 1
+    elif groq_key and _can():
         try:
             content = await _call_openai_compatible(
                 endpoint="https://api.groq.com/openai/v1/chat/completions",
@@ -1046,10 +1069,12 @@ async def generate_ai_response(
                 prompt=prompt,
                 system_instruction=system_instruction,
                 conversation_history=conversation_history,
-                timeout=_to(10.0)
+                timeout=_to(10.0),
+                max_tokens=600 if mode == "may" else 2048
             )
             return AIResponse(content, provider="groq", fallback_count=fallback_count, status="success")
         except Exception as e:
+            _check_and_trip_tier("groq", e, 60.0)
             logger.warning(f"[Tier 1: Groq failed]: {e}. Failing over to Gemini...")
             fallback_count += 1
 
@@ -1057,7 +1082,11 @@ async def generate_ai_response(
     # Tier 2: Google Gemini (Free Tier via Google AI Studio ~1.2s response)
     # -------------------------------------------------------------
     gem_key = client_key if (client_key and client_key.startswith("AIza")) else GEMINI_API_KEY
-    if gem_key and HAS_GENAI and _can(6.0):
+    if is_tier_circuit_broken("gemini"):
+        rem = max(0.0, _TIER_CIRCUIT_BREAKERS["gemini"] - time.time())
+        logger.info(f"[CircuitBreaker] Skipping tier 'gemini' ({rem:.1f}s cooldown remaining)")
+        fallback_count += 1
+    elif gem_key and HAS_GENAI and _can(6.0):
         try:
             content = await asyncio.wait_for(
                 _call_gemini(
@@ -1071,6 +1100,7 @@ async def generate_ai_response(
             )
             return AIResponse(content, provider="gemini_free", fallback_count=fallback_count, status="success")
         except Exception as e:
+            _check_and_trip_tier("gemini", e, 60.0)
             logger.warning(f"[Tier 2: Gemini failed]: {e}. Failing over to OpenRouter...")
             fallback_count += 1
 
@@ -1078,7 +1108,11 @@ async def generate_ai_response(
     # Tier 3: OpenRouter Free Models
     # -------------------------------------------------------------
     or_key = client_key if (client_key and client_key.startswith("sk-or-")) else OPENROUTER_API_KEY
-    if or_key and _can() and _fast_path_open():
+    if is_tier_circuit_broken("openrouter"):
+        rem = max(0.0, _TIER_CIRCUIT_BREAKERS["openrouter"] - time.time())
+        logger.info(f"[CircuitBreaker] Skipping tier 'openrouter' ({rem:.1f}s cooldown remaining)")
+        fallback_count += 1
+    elif or_key and _can() and _fast_path_open():
         try:
             content = await _call_openai_compatible(
                 endpoint="https://openrouter.ai/api/v1/chat/completions",
@@ -1088,10 +1122,12 @@ async def generate_ai_response(
                 system_instruction=system_instruction,
                 conversation_history=conversation_history,
                 extra_headers={"HTTP-Referer": "https://alumni.ai", "X-Title": "Alumni AI"},
-                timeout=_to(14.0)
+                timeout=_to(14.0),
+                max_tokens=600 if mode == "may" else 2048
             )
             return AIResponse(content, provider="openrouter_free", fallback_count=fallback_count, status="success")
         except Exception as e:
+            _check_and_trip_tier("openrouter", e, 60.0)
             logger.warning(f"[Tier 3: OpenRouter free failed]: {e}. Failing over to OpenCode Zen...")
             fallback_count += 1
 
