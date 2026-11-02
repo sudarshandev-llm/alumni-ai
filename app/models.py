@@ -111,7 +111,6 @@ class VoiceQueryRequest(BaseModel):
     custom_api_key: Optional[str] = None
     speaker: Optional[str] = None
     language: Optional[str] = None # "auto", "hi-IN", "en-IN"
-    stt_metadata: Optional[Dict[str, Any]] = None
 
 class VoiceQueryResponse(BaseModel):
     reply: str

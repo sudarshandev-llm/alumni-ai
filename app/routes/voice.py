@@ -18,8 +18,7 @@ async def handle_voice_query(payload: VoiceQueryRequest, user: dict = Depends(ge
         user=user,
         custom_api_key=payload.custom_api_key,
         speaker=payload.speaker,
-        language=payload.language,
-        stt_metadata=payload.stt_metadata
+        language=payload.language
     )
     latency_ms = max(1, int((time.time() - start_time) * 1000))
     try:

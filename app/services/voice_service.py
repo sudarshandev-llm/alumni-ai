@@ -8,8 +8,7 @@ from app.database import (
     get_messages_by_session,
     save_message,
     get_session_by_id_and_user,
-    get_user_memories,
-    add_user_memory
+    get_user_memories
 )
 
 # In-memory TTL cache for voice session ownership and recent history (avoids DB roundtrips)
@@ -42,165 +41,6 @@ def append_cached_voice_session(session_id: str, message: Dict[str, Any]):
         return
     _VOICE_SESSION_CACHE[session_id]["messages"].append(message)
     _VOICE_SESSION_CACHE[session_id]["ts"] = time.time()
-
-import difflib
-
-# STT Conditioning Vocabulary & Fuzzy Contact Matching
-STT_VOCABULARY_PROMPT = "May, Kaustubh, WhatsApp, Alumni, Sudarshan, Soham, Python, FastAPI, React, settings, terminal"
-DEFAULT_CONTACTS = ["May", "Kaustubh", "WhatsApp", "Alumni", "Sudarshan", "Soham"]
-
-def apply_fuzzy_contact_matching(text: str, custom_contacts: Optional[List[str]] = None) -> str:
-    """Fuzzy-matches names and keywords (e.g. Kaustubh, WhatsApp, Alumni) against known contacts."""
-    if not text:
-        return text
-    contacts = list(DEFAULT_CONTACTS)
-    if custom_contacts:
-        for c in custom_contacts:
-            if c not in contacts:
-                contacts.append(c)
-
-    words = text.split()
-    matched_words = []
-    for w in words:
-        clean_w = re.sub(r'^[^\w]+|[^\w]+$', '', w)
-        if len(clean_w) >= 3:
-            # Common phonetic variants mapping
-            low_w = clean_w.lower()
-            if low_w in ("kaustub", "kostub", "kaustubh", "kostubh"):
-                w = w.replace(clean_w, "Kaustubh")
-            elif low_w in ("whatsapp", "watsapp", "whatsap", "watsap", "wa"):
-                w = w.replace(clean_w, "WhatsApp")
-            elif low_w in ("alumni", "alumi", "alumni.ai"):
-                w = w.replace(clean_w, "Alumni")
-            else:
-                matches = difflib.get_close_matches(clean_w, contacts, n=1, cutoff=0.75)
-                if matches:
-                    w = w.replace(clean_w, matches[0])
-        matched_words.append(w)
-    return " ".join(matched_words)
-
-def is_repetition(text: str) -> bool:
-    """Detects repetitive loops and hallucinated phrases common in low-confidence STT."""
-    if not text:
-        return False
-    words = text.strip().lower().split()
-    if len(words) >= 3:
-        for i in range(len(words) - 2):
-            if words[i] == words[i+1] == words[i+2]:
-                return True
-        if len(words) >= 6:
-            for i in range(len(words) - 5):
-                if words[i:i+2] == words[i+2:i+4] == words[i+4:i+6]:
-                    return True
-    return False
-
-def validate_stt_transcript(text: str, stt_metadata: Optional[Dict[str, Any]] = None) -> tuple[bool, str]:
-    """
-    Validates STT transcripts against quality constraints:
-    - Language must be pinned within allowed set: en, hi, mr
-    - avg_logprob must not be below threshold (< -1.0)
-    - no_speech_prob must not exceed threshold (> 0.6)
-    - Text must not be hallucinated repetition/loop
-    Returns (is_valid, reason)
-    """
-    if not text or not text.strip():
-        return False, "empty_transcript"
-
-    if is_repetition(text):
-        return False, "repetition_detected"
-
-    if stt_metadata:
-        lang = str(stt_metadata.get("language") or "").lower().strip()
-        if lang:
-            allowed_langs = {"en", "hi", "mr", "english", "hindi", "marathi", "en-in", "hi-in", "mr-in"}
-            if lang not in allowed_langs:
-                return False, f"language_not_allowed: {lang}"
-
-        avg_logprob = stt_metadata.get("avg_logprob")
-        if avg_logprob is not None:
-            try:
-                if float(avg_logprob) < -1.0:
-                    return False, f"low_avg_logprob: {avg_logprob}"
-            except (ValueError, TypeError):
-                pass
-
-        no_speech_prob = stt_metadata.get("no_speech_prob")
-        if no_speech_prob is not None:
-            try:
-                if float(no_speech_prob) > 0.6:
-                    return False, f"high_no_speech_prob: {no_speech_prob}"
-            except (ValueError, TypeError):
-                pass
-
-    return True, "valid"
-
-def extract_and_save_voice_memory(
-    user: Optional[Dict[str, Any]],
-    query: str,
-    stt_metadata: Optional[Dict[str, Any]] = None
-) -> List[Dict[str, Any]]:
-    """
-    Extracts salient user facts from the voice query and saves them to user_memories.
-    - Skips guest users
-    - Skips low-confidence transcripts
-    - Uses zero-latency regex extraction (0 tokens, 0 rate limit cost)
-    - Emits clear log lines for every save, skip, or failure
-    """
-    if not user or not user.get("id"):
-        return []
-
-    user_id = str(user.get("id", ""))
-    is_guest = user.get("login_method") == "guest" or user_id.startswith("guest_")
-    if is_guest:
-        logger.info(f"[May Memory Skip] Guest user ({user_id}), skipping memory save.")
-        return []
-
-    if stt_metadata:
-        avg_logprob = stt_metadata.get("avg_logprob")
-        if avg_logprob is not None:
-            try:
-                if float(avg_logprob) < -0.7:
-                    logger.info(f"[May Memory Skip] Low-confidence transcript (avg_logprob={avg_logprob} < -0.7), skipping memory save.")
-                    return []
-            except (ValueError, TypeError):
-                pass
-        no_speech_prob = stt_metadata.get("no_speech_prob")
-        if no_speech_prob is not None:
-            try:
-                if float(no_speech_prob) > 0.4:
-                    logger.info(f"[May Memory Skip] Low-confidence transcript (no_speech_prob={no_speech_prob} > 0.4), skipping memory save.")
-                    return []
-            except (ValueError, TypeError):
-                pass
-        confidence = stt_metadata.get("confidence")
-        if confidence is not None:
-            try:
-                if float(confidence) < 0.65:
-                    logger.info(f"[May Memory Skip] Low-confidence transcript (confidence={confidence} < 0.65), skipping memory save.")
-                    return []
-            except (ValueError, TypeError):
-                pass
-
-    saved = []
-    patterns = (
-        r"(?:^|[\w\s,]*?\b)(?:remember\s+that|remember\s*[:,]|\/remember)\s+(.+)$",
-        r"\b(?:my name is|i am called|call me|i'?m working on|i am working on|my project is|i study|i am currently(?: a| learning)|i'm currently(?: a| learning)|i live in|i am from|my favorite\s+\w+\s+is|i prefer|i like)\b[^.!?\n]{2,220}"
-    )
-    for pat in patterns:
-        for m in re.finditer(pat, query, flags=re.IGNORECASE):
-            fact = m.group(1) if m.lastindex else m.group(0)
-            clean_fact = fact.strip().rstrip(".").strip()
-            if len(clean_fact) >= 3:
-                try:
-                    res = add_user_memory(user_id, clean_fact, source="voice_auto")
-                    if res:
-                        logger.info(f"[May Memory Save] User: {user_id} | Memory: '{clean_fact}' (source: voice_auto)")
-                        saved.append(res)
-                    else:
-                        logger.info(f"[May Memory Save] Memory already exists or capacity reached for user {user_id}: '{clean_fact}'")
-                except Exception as e:
-                    logger.error(f"[May Memory Error] Failed to save memory for user {user_id}: {e}", exc_info=True)
-    return saved
 
 logger = logging.getLogger("AlumniAI.May")
 from app.config import (
@@ -405,11 +245,10 @@ async def process_voice_query(
     custom_api_key: Optional[str] = None,
     speaker: Optional[str] = None,
     language: Optional[str] = None,
-    conversation_history: Optional[List[Dict[str, str]]] = None,
-    stt_metadata: Optional[Dict[str, Any]] = None
+    conversation_history: Optional[List[Dict[str, str]]] = None
 ) -> Dict[str, Any]:
-    raw_query = (query or "").strip()
-    if not raw_query:
+    clean_query = (query or "").strip()
+    if not clean_query:
         return {
             "reply": "I'm listening.",
             "audio_text": "I'm listening.",
@@ -419,26 +258,6 @@ async def process_voice_query(
             "should_speak": True,
             "action": None,
             "language": "en-IN"
-        }
-
-    # 0A. Apply fuzzy contact-name matching (Kaustubh, WhatsApp, Alumni, etc.)
-    matched_query = apply_fuzzy_contact_matching(raw_query)
-    clean_query = matched_query.strip()
-
-    # 0B. Validate STT quality constraints (reject outside en/hi/mr, low logprob, high no-speech, repetition)
-    is_valid, reject_reason = validate_stt_transcript(clean_query, stt_metadata=stt_metadata)
-    if not is_valid and reject_reason != "empty_transcript":
-        logger.warning(f"[May STT Guard] Rejected voice query '{clean_query}': {reject_reason}")
-        rejection_reply = "samjha nahi, phir se bolo"
-        return {
-            "reply": rejection_reply,
-            "audio_text": rejection_reply,
-            "audio_base64": None,
-            "provider": "stt_rejected",
-            "mode": mode,
-            "should_speak": True,
-            "action": None,
-            "language": "hi-IN"
         }
 
     lang_detected = language if (language and language != "auto") else detect_query_language(clean_query)
@@ -540,14 +359,13 @@ async def process_voice_query(
     memory_context = ""
     if user and user.get("id") and not is_guest:
         try:
-            extract_and_save_voice_memory(user, clean_query, stt_metadata=stt_metadata)
             mems = get_user_memories(user["id"])
             if mems:
                 top_mems = [m.get("content", "").strip()[:100] for m in mems[:3] if m.get("content")]
                 if top_mems:
                     memory_context = "\n".join(f"- {c}" for c in top_mems)
         except Exception as e:
-            logger.error(f"[May Memory Error] Error updating/loading memories for user {user.get('id')}: {e}", exc_info=True)
+            logger.debug(f"[May Voice Memory] Notice loading memories: {e}")
 
     # 7. Build Mode and Instruction Context (Compact Voice Persona)
     mode_tone = {
