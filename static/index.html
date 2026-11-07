@@ -124,12 +124,20 @@
     <script>
         (function() {
             try {
-                const saved = localStorage.getItem('alumni_theme');
+                let saved = localStorage.getItem('alumni_theme');
+                if (!saved || localStorage.getItem('alumni_diwali_welcomed') !== 'true') {
+                    saved = 'diwali';
+                    localStorage.setItem('alumni_theme', 'diwali');
+                    localStorage.setItem('alumni_diwali_welcomed', 'true');
+                }
                 const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-                if (saved === 'dark' || (!saved && prefersDark) || (saved === 'system' && prefersDark)) {
+                if (saved === 'diwali') {
+                    document.documentElement.classList.add('dark', 'theme-diwali');
+                } else if (saved === 'dark' || (saved === 'system' && prefersDark)) {
                     document.documentElement.classList.add('dark');
+                    document.documentElement.classList.remove('theme-diwali');
                 } else {
-                    document.documentElement.classList.remove('dark');
+                    document.documentElement.classList.remove('dark', 'theme-diwali');
                 }
             } catch(e) {}
         })();
@@ -434,6 +442,211 @@
         html.dark .text-slate-600 { color: #cbd5e1 !important; }
         html.dark .text-slate-500 { color: #94a3b8 !important; }
         html.dark .text-slate-400 { color: #64748b !important; }
+
+        /* ========================================================= */
+        /* DIWALI FESTIVE THEME (WARM, GROUNDED, LOW DIYAS, CALM)    */
+        /* ========================================================= */
+        html.theme-diwali, body.theme-diwali {
+            --bg-color: #120919;
+            --shadow-light: #241433;
+            --shadow-dark: #07030b;
+            --accent-cyan: #b45309;
+            --accent-pink: #c2410c;
+            --surface: #190e24;
+            --surface-2: #211330;
+            --cyan: #f59e0b;
+            --blue: #fbbf24;
+            --pink: #ea580c;
+            --text-1: #fffbeb;
+            --text-2: #e2d9cc;
+            --text-3: #9b8a82;
+            --border-soft: rgba(245, 158, 11, 0.22);
+            --sh-sm: 0 1px 3px rgba(18, 9, 25, 0.5);
+            --sh-md: 0 4px 14px rgba(18, 9, 25, 0.6);
+            --sh-lg: 0 10px 26px rgba(18, 9, 25, 0.7);
+            background-color: #120919 !important;
+            color: #fffbeb !important;
+        }
+
+        html.theme-diwali #app-view,
+        html.theme-diwali main,
+        html.theme-diwali .dark\:bg-\[\#0b0f19\],
+        html.theme-diwali .dark\:bg-\[\#080d1a\] {
+            background-color: #120919 !important;
+        }
+
+        html.theme-diwali aside,
+        html.theme-diwali .composer-bar,
+        html.theme-diwali .dark\:bg-\[\#0f172a\],
+        html.theme-diwali footer {
+            background-color: #170d22 !important;
+            border-color: rgba(245, 158, 11, 0.2) !important;
+        }
+
+        html.theme-diwali .clay-surface-white,
+        html.theme-diwali .dark\:bg-\[\#131b2e\],
+        html.theme-diwali .dark\:bg-\[\#1e293b\] {
+            background-color: #1e112c !important;
+            border-color: rgba(245, 158, 11, 0.22) !important;
+        }
+
+        html.theme-diwali .dark\:border-slate-800,
+        html.theme-diwali .dark\:border-slate-700 {
+            border-color: rgba(245, 158, 11, 0.18) !important;
+        }
+
+        html.theme-diwali .clay-pill {
+            background-color: #1e112c !important;
+            border-color: rgba(245, 158, 11, 0.22) !important;
+            color: #fef3c7 !important;
+            box-shadow: 2px 2px 6px #07030b, -2px -2px 6px #29173d !important;
+        }
+
+        html.theme-diwali .clay-card {
+            background-color: #190e24 !important;
+            border-color: rgba(245, 158, 11, 0.22) !important;
+            box-shadow: 6px 6px 16px #07030b, -6px -6px 16px #28163a, inset 1px 1px 2px rgba(251, 191, 36, 0.08) !important;
+        }
+
+        html.theme-diwali .clay-btn {
+            background-color: #271638 !important;
+            color: #fffbeb !important;
+            border-color: rgba(245, 158, 11, 0.28) !important;
+            box-shadow: 2px 2px 6px #07030b, -2px -2px 6px #2f1b44 !important;
+        }
+        html.theme-diwali .clay-btn:hover {
+            background-color: #341c4a !important;
+            box-shadow: 3px 3px 8px #07030b, -3px -3px 8px #2f1b44 !important;
+        }
+
+        html.theme-diwali .clay-input {
+            background-color: #160c20 !important;
+            border-color: rgba(245, 158, 11, 0.25) !important;
+            color: #fffbeb !important;
+        }
+
+        html.theme-diwali #chat-input {
+            color: #fffbeb !important;
+        }
+        html.theme-diwali #chat-input::placeholder {
+            color: #a89988 !important;
+        }
+
+        html.theme-diwali .markdown-content { color: #fdfaf6 !important; }
+        html.theme-diwali .markdown-content p { color: #e5ded4 !important; }
+        html.theme-diwali .markdown-content h1,
+        html.theme-diwali .markdown-content h2,
+        html.theme-diwali .markdown-content h3,
+        html.theme-diwali .markdown-content h4,
+        html.theme-diwali .markdown-content strong { color: #fef08a !important; }
+
+        html.theme-diwali .dark\:bg-cyan-950\/60 {
+            background-color: rgba(180, 83, 9, 0.25) !important;
+            border-color: rgba(245, 158, 11, 0.35) !important;
+        }
+        html.theme-diwali .dark\:border-cyan-800 {
+            border-color: rgba(245, 158, 11, 0.3) !important;
+        }
+
+        html.theme-diwali .ai-bubble {
+            background-color: #1a0f27 !important;
+            border-color: rgba(245, 158, 11, 0.22) !important;
+        }
+
+        html.theme-diwali .text-cyan-600,
+        html.theme-diwali .dark\:text-cyan-400 {
+            color: #fbbf24 !important;
+        }
+
+        html.theme-diwali ::-webkit-scrollbar-track { background: #120919; }
+        html.theme-diwali ::-webkit-scrollbar-thumb { background: #3b2247; border-radius: 8px; }
+        html.theme-diwali ::-webkit-scrollbar-thumb:hover { background: #573167; }
+
+        /* Diwali Diya Visibility & Styling */
+        .diwali-only {
+            display: none !important;
+        }
+        html.theme-diwali .diwali-only {
+            display: flex !important;
+        }
+        html.theme-diwali span.diwali-only {
+            display: inline-flex !important;
+        }
+
+        /* Diya Flame Flicker Animation (Smooth, calm, organic) */
+        @keyframes diya-flame-flicker {
+            0%, 100% {
+                transform: scale(1) translateY(0) rotate(0deg);
+                filter: drop-shadow(0 -2px 6px rgba(245, 158, 11, 0.75)) drop-shadow(0 0 10px rgba(251, 191, 36, 0.45));
+                opacity: 0.96;
+            }
+            20% {
+                transform: scale(1.05, 0.95) translateY(-0.5px) rotate(-1deg);
+                filter: drop-shadow(0 -3px 8px rgba(245, 158, 11, 0.9)) drop-shadow(0 0 14px rgba(251, 191, 36, 0.55));
+                opacity: 1;
+            }
+            40% {
+                transform: scale(0.96, 1.04) translateY(0.3px) rotate(1.2deg);
+                filter: drop-shadow(0 -2px 5px rgba(245, 158, 11, 0.7)) drop-shadow(0 0 9px rgba(251, 191, 36, 0.35));
+                opacity: 0.92;
+            }
+            60% {
+                transform: scale(1.03, 0.97) translateY(-0.3px) rotate(-0.8deg);
+                filter: drop-shadow(0 -3px 7px rgba(245, 158, 11, 0.85)) drop-shadow(0 0 12px rgba(251, 191, 36, 0.5));
+                opacity: 0.98;
+            }
+            80% {
+                transform: scale(0.98, 1.02) translateY(0.2px) rotate(0.6deg);
+                filter: drop-shadow(0 -2px 6px rgba(245, 158, 11, 0.78)) drop-shadow(0 0 11px rgba(251, 191, 36, 0.4));
+                opacity: 0.95;
+            }
+        }
+
+        .diya-flame-group {
+            transform-origin: 20px 14px;
+            animation: diya-flame-flicker 2.4s ease-in-out infinite;
+        }
+
+        .diya-dock-right .diya-flame-group,
+        .footer-diya-right .diya-flame-group {
+            animation-delay: 1.1s;
+            animation-duration: 2.7s;
+        }
+
+        /* Ambient Low Diyas Resting at Bottom */
+        #diwali-ambient-dock {
+            position: absolute;
+            bottom: 74px;
+            left: 0;
+            right: 0;
+            display: none;
+            justify-content: space-between;
+            padding: 0 16px;
+            pointer-events: none;
+            user-select: none;
+            z-index: 10;
+        }
+        @media (min-width: 1024px) {
+            #diwali-ambient-dock {
+                padding: 0 24px;
+            }
+        }
+        @media (max-width: 640px) {
+            #diwali-ambient-dock {
+                bottom: 84px;
+                padding: 0 6px;
+            }
+            .diya-dock-item svg {
+                width: 28px;
+                height: 22px;
+            }
+        }
+        .diya-dock-item {
+            display: flex;
+            align-items: center;
+            opacity: 0.92;
+            transition: opacity 0.3s ease;
+        }
 
         body, html {
             width: 100%;
@@ -2810,14 +3023,17 @@
                         <span class="flex items-center gap-1.5"><i class="fa-solid fa-circle-half-stroke text-amber-500"></i> Theme Appearance</span>
                         <span id="settings-theme-label" class="text-[10px] font-mono text-cyan-600 dark:text-cyan-400 font-bold uppercase">Light Mode</span>
                     </div>
-                    <div class="grid grid-cols-3 gap-2">
-                        <button type="button" onclick="applyTheme('light'); playTactileSound('toggle');" id="theme-btn-light" class="py-2 px-2 rounded-xl text-xs font-bold clay-pill flex items-center justify-center gap-1.5 transition">
+                    <div class="grid grid-cols-4 gap-1.5 sm:gap-2">
+                        <button type="button" onclick="applyTheme('light'); playTactileSound('toggle');" id="theme-btn-light" class="py-2 px-1 sm:px-2 rounded-xl text-xs font-bold clay-pill flex items-center justify-center gap-1 transition">
                             <i class="fa-solid fa-sun text-amber-500"></i> Light
                         </button>
-                        <button type="button" onclick="applyTheme('dark'); playTactileSound('toggle');" id="theme-btn-dark" class="py-2 px-2 rounded-xl text-xs font-bold clay-pill flex items-center justify-center gap-1.5 transition">
+                        <button type="button" onclick="applyTheme('dark'); playTactileSound('toggle');" id="theme-btn-dark" class="py-2 px-1 sm:px-2 rounded-xl text-xs font-bold clay-pill flex items-center justify-center gap-1 transition">
                             <i class="fa-solid fa-moon text-indigo-400"></i> Dark
                         </button>
-                        <button type="button" onclick="applyTheme('system'); playTactileSound('toggle');" id="theme-btn-system" class="py-2 px-2 rounded-xl text-xs font-bold clay-pill flex items-center justify-center gap-1.5 transition">
+                        <button type="button" onclick="applyTheme('diwali'); playTactileSound('toggle');" id="theme-btn-diwali" class="py-2 px-1 sm:px-2 rounded-xl text-xs font-bold clay-pill flex items-center justify-center gap-1 transition">
+                            <span class="text-amber-400 text-xs">🪔</span> Diwali
+                        </button>
+                        <button type="button" onclick="applyTheme('system'); playTactileSound('toggle');" id="theme-btn-system" class="py-2 px-1 sm:px-2 rounded-xl text-xs font-bold clay-pill flex items-center justify-center gap-1 transition">
                             <i class="fa-solid fa-display text-slate-400"></i> Auto
                         </button>
                     </div>
@@ -3223,6 +3439,61 @@
                     <!-- Dynamic messages -->
                 </div>
 
+                <!-- Low Ambient Diwali Diyas (Tasteful, grounded, subtle glowing oil lamps) -->
+                <div id="diwali-ambient-dock" class="diwali-only pointer-events-none select-none">
+                    <div class="diya-dock-item diya-dock-left" title="Shubh Deepavali Diya">
+                        <svg viewBox="0 0 40 30" class="diya-svg" width="34" height="26" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                            <defs>
+                                <linearGradient id="diyaClayGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+                                    <stop offset="0%" stop-color="#ea580c"/>
+                                    <stop offset="45%" stop-color="#c2410c"/>
+                                    <stop offset="100%" stop-color="#7c2d12"/>
+                                </linearGradient>
+                                <linearGradient id="diyaGoldRim" x1="0%" y1="0%" x2="100%" y2="0%">
+                                    <stop offset="0%" stop-color="#d97706"/>
+                                    <stop offset="50%" stop-color="#fef08a"/>
+                                    <stop offset="100%" stop-color="#d97706"/>
+                                </linearGradient>
+                                <radialGradient id="diyaFlameGrad" cx="50%" cy="80%" r="65%">
+                                    <stop offset="0%" stop-color="#ffffff"/>
+                                    <stop offset="35%" stop-color="#fef08a"/>
+                                    <stop offset="70%" stop-color="#f59e0b"/>
+                                    <stop offset="100%" stop-color="#ea580c"/>
+                                </radialGradient>
+                                <radialGradient id="diyaWarmGlow" cx="50%" cy="50%" r="50%">
+                                    <stop offset="0%" stop-color="rgba(251, 191, 36, 0.4)"/>
+                                    <stop offset="60%" stop-color="rgba(245, 158, 11, 0.12)"/>
+                                    <stop offset="100%" stop-color="rgba(245, 158, 11, 0)"/>
+                                </radialGradient>
+                            </defs>
+                            <circle cx="20" cy="10" r="10" fill="url(#diyaWarmGlow)"/>
+                            <ellipse cx="20" cy="27" rx="13" ry="2" fill="rgba(0,0,0,0.35)"/>
+                            <path d="M 6 17 C 7 24.5, 13 27, 20 27 C 27 27, 33 24.5, 34 17 C 34 17, 28 19, 20 19 C 12 19, 6 17, 6 17 Z" fill="url(#diyaClayGrad)"/>
+                            <ellipse cx="20" cy="17" rx="14" ry="2.8" fill="#9a3412" stroke="url(#diyaGoldRim)" stroke-width="0.75"/>
+                            <ellipse cx="20" cy="17.4" rx="10.5" ry="1.8" fill="#451a03"/>
+                            <path d="M 20 17 Q 20 14, 20 12.5" stroke="#291305" stroke-width="1.5" stroke-linecap="round"/>
+                            <g class="diya-flame-group">
+                                <path class="diya-flame" d="M 20 3 C 16 7.5, 15 12, 20 13 C 25 12, 24 7.5, 20 3 Z" fill="url(#diyaFlameGrad)"/>
+                                <ellipse cx="20" cy="10.5" rx="1.6" ry="2.2" fill="#ffffff" opacity="0.9"/>
+                            </g>
+                        </svg>
+                    </div>
+                    <div class="diya-dock-item diya-dock-right" title="Shubh Deepavali Diya">
+                        <svg viewBox="0 0 40 30" class="diya-svg" width="34" height="26" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                            <circle cx="20" cy="10" r="10" fill="url(#diyaWarmGlow)"/>
+                            <ellipse cx="20" cy="27" rx="13" ry="2" fill="rgba(0,0,0,0.35)"/>
+                            <path d="M 6 17 C 7 24.5, 13 27, 20 27 C 27 27, 33 24.5, 34 17 C 34 17, 28 19, 20 19 C 12 19, 6 17, 6 17 Z" fill="url(#diyaClayGrad)"/>
+                            <ellipse cx="20" cy="17" rx="14" ry="2.8" fill="#9a3412" stroke="url(#diyaGoldRim)" stroke-width="0.75"/>
+                            <ellipse cx="20" cy="17.4" rx="10.5" ry="1.8" fill="#451a03"/>
+                            <path d="M 20 17 Q 20 14, 20 12.5" stroke="#291305" stroke-width="1.5" stroke-linecap="round"/>
+                            <g class="diya-flame-group">
+                                <path class="diya-flame" d="M 20 3 C 16 7.5, 15 12, 20 13 C 25 12, 24 7.5, 20 3 Z" fill="url(#diyaFlameGrad)"/>
+                                <ellipse cx="20" cy="10.5" rx="1.6" ry="2.2" fill="#ffffff" opacity="0.9"/>
+                            </g>
+                        </svg>
+                    </div>
+                </div>
+
                 <!-- Input Footer Bar (Composer: sticky bottom, keyboard-safe, safe-area aware) -->
                 <div class="w-full bg-white dark:bg-[#0f172a] border-t border-slate-200 dark:border-slate-800 transition-colors duration-200 composer-bar flex-shrink-0">
                     <div class="max-w-4xl mx-auto overflow-guard">
@@ -3274,8 +3545,36 @@
         </div>
 
         <!-- Strict Dock Panel Co-Founder Rule compliant Footer -->
-        <footer class="w-full bg-slate-50 dark:bg-[#080d1a] border-t border-slate-200 dark:border-slate-800 py-1.5 px-4 text-center text-[10px] text-slate-500 dark:text-slate-400 transition-colors duration-200">
-            Startup & Founder of Team Alum, Sudarshan & Soham • All Rights Reserved
+        <footer class="w-full bg-slate-50 dark:bg-[#080d1a] border-t border-slate-200 dark:border-slate-800 py-1.5 px-4 text-center text-[10px] text-slate-500 dark:text-slate-400 transition-colors duration-200 flex items-center justify-center gap-2">
+            <span class="diwali-only footer-diya-left items-center opacity-90 select-none pointer-events-none" title="Shubh Deepavali">
+                <svg viewBox="0 0 40 30" class="diya-svg footer-diya" width="20" height="15" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                    <circle cx="20" cy="10" r="10" fill="url(#diyaWarmGlow)"/>
+                    <ellipse cx="20" cy="27" rx="13" ry="2" fill="rgba(0,0,0,0.35)"/>
+                    <path d="M 6 17 C 7 24.5, 13 27, 20 27 C 27 27, 33 24.5, 34 17 C 34 17, 28 19, 20 19 C 12 19, 6 17, 6 17 Z" fill="url(#diyaClayGrad)"/>
+                    <ellipse cx="20" cy="17" rx="14" ry="2.8" fill="#9a3412" stroke="url(#diyaGoldRim)" stroke-width="0.75"/>
+                    <ellipse cx="20" cy="17.4" rx="10.5" ry="1.8" fill="#451a03"/>
+                    <path d="M 20 17 Q 20 14, 20 12.5" stroke="#291305" stroke-width="1.5" stroke-linecap="round"/>
+                    <g class="diya-flame-group">
+                        <path class="diya-flame" d="M 20 3 C 16 7.5, 15 12, 20 13 C 25 12, 24 7.5, 20 3 Z" fill="url(#diyaFlameGrad)"/>
+                        <ellipse cx="20" cy="10.5" rx="1.6" ry="2.2" fill="#ffffff" opacity="0.9"/>
+                    </g>
+                </svg>
+            </span>
+            <span>Startup & Founder of Team Alum, Sudarshan & Soham • All Rights Reserved</span>
+            <span class="diwali-only footer-diya-right items-center opacity-90 select-none pointer-events-none" title="Shubh Deepavali">
+                <svg viewBox="0 0 40 30" class="diya-svg footer-diya" width="20" height="15" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                    <circle cx="20" cy="10" r="10" fill="url(#diyaWarmGlow)"/>
+                    <ellipse cx="20" cy="27" rx="13" ry="2" fill="rgba(0,0,0,0.35)"/>
+                    <path d="M 6 17 C 7 24.5, 13 27, 20 27 C 27 27, 33 24.5, 34 17 C 34 17, 28 19, 20 19 C 12 19, 6 17, 6 17 Z" fill="url(#diyaClayGrad)"/>
+                    <ellipse cx="20" cy="17" rx="14" ry="2.8" fill="#9a3412" stroke="url(#diyaGoldRim)" stroke-width="0.75"/>
+                    <ellipse cx="20" cy="17.4" rx="10.5" ry="1.8" fill="#451a03"/>
+                    <path d="M 20 17 Q 20 14, 20 12.5" stroke="#291305" stroke-width="1.5" stroke-linecap="round"/>
+                    <g class="diya-flame-group">
+                        <path class="diya-flame" d="M 20 3 C 16 7.5, 15 12, 20 13 C 25 12, 24 7.5, 20 3 Z" fill="url(#diyaFlameGrad)"/>
+                        <ellipse cx="20" cy="10.5" rx="1.6" ry="2.2" fill="#ffffff" opacity="0.9"/>
+                    </g>
+                </svg>
+            </span>
         </footer>
     </div>
 
@@ -5797,6 +6096,9 @@
 
                     <div class="flex flex-wrap items-center gap-1.5 text-[10px] text-slate-500 dark:text-slate-400 font-semibold">
                         <span class="px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 uppercase">Mode: ${escapeHTML(currentMode)}</span>
+                        <span class="diwali-only px-2 py-0.5 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[10px] font-bold items-center gap-1.5">
+                            <span class="text-xs">🪔</span> Shubh Deepavali
+                        </span>
                     </div>
 
                     <!-- Quick-start actions -->
@@ -6274,6 +6576,9 @@
                 case 'toggle_theme':
                     toggleTheme();
                     break;
+                case 'diwali_theme':
+                    applyTheme('diwali');
+                    break;
                 case 'new_session':
                     startNewSession();
                     break;
@@ -6594,7 +6899,12 @@
         }
 
         function initTheme() {
-            const saved = localStorage.getItem('alumni_theme') || 'system';
+            let saved = localStorage.getItem('alumni_theme');
+            if (!saved || localStorage.getItem('alumni_diwali_welcomed') !== 'true') {
+                saved = 'diwali';
+                localStorage.setItem('alumni_theme', 'diwali');
+                localStorage.setItem('alumni_diwali_welcomed', 'true');
+            }
             applyTheme(saved, false);
 
             if (window.matchMedia) {
@@ -6602,6 +6912,7 @@
                     if (activeThemeMode === 'system') {
                         const isDark = e.matches;
                         document.documentElement.classList.toggle('dark', isDark);
+                        document.documentElement.classList.remove('theme-diwali');
                         updateThemeUI('system', isDark);
                     }
                 });
@@ -6613,15 +6924,27 @@
             localStorage.setItem('alumni_theme', theme);
             const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
             let isDark = false;
-            if (theme === 'dark') isDark = true;
-            else if (theme === 'light') isDark = false;
-            else isDark = prefersDark;
+            let isDiwali = false;
+            if (theme === 'diwali') {
+                isDark = true;
+                isDiwali = true;
+            } else if (theme === 'dark') {
+                isDark = true;
+            } else if (theme === 'light') {
+                isDark = false;
+            } else {
+                isDark = prefersDark;
+            }
 
             document.documentElement.classList.toggle('dark', isDark);
+            document.documentElement.classList.toggle('theme-diwali', isDiwali);
             updateThemeUI(theme, isDark);
 
             if (showToastMsg) {
-                const label = theme === 'system' ? 'Auto (System)' : (theme === 'dark' ? 'Dark' : 'Light');
+                let label = 'Auto (System)';
+                if (theme === 'diwali') label = 'Diwali Festive 🪔';
+                else if (theme === 'dark') label = 'Dark';
+                else if (theme === 'light') label = 'Light';
                 showToast(`Theme set to ${label} mode.`);
             }
         }
@@ -6629,36 +6952,66 @@
         function updateThemeUI(theme, isDark) {
             const topIcon = document.getElementById('top-theme-icon');
             const topBtn = document.getElementById('top-theme-toggle-btn');
-            if (topIcon && topBtn) {
-                if (isDark) {
-                    topIcon.className = 'fa-solid fa-sun text-xs sm:text-sm text-amber-400';
-                    topBtn.setAttribute('title', 'Switch to Light Mode');
-                } else {
-                    topIcon.className = 'fa-solid fa-moon text-xs sm:text-sm text-indigo-500';
-                    topBtn.setAttribute('title', 'Switch to Dark Mode');
-                }
+            const mobileIcon = document.getElementById('mobile-theme-icon');
+
+            if (theme === 'diwali') {
+                if (topIcon) topIcon.className = 'fa-solid fa-fire-flame-curved text-xs sm:text-sm text-amber-400';
+                if (topBtn) topBtn.setAttribute('title', 'Theme: Diwali 🪔 (Click to cycle)');
+                if (mobileIcon) mobileIcon.className = 'fa-solid fa-fire-flame-curved text-[11px] text-amber-400';
+            } else if (isDark) {
+                if (topIcon) topIcon.className = 'fa-solid fa-sun text-xs sm:text-sm text-amber-400';
+                if (topBtn) topBtn.setAttribute('title', 'Theme: Dark (Click to cycle)');
+                if (mobileIcon) mobileIcon.className = 'fa-solid fa-sun text-[11px] text-amber-400';
+            } else {
+                if (topIcon) topIcon.className = 'fa-solid fa-moon text-xs sm:text-sm text-indigo-500';
+                if (topBtn) topBtn.setAttribute('title', 'Theme: Light (Click to cycle)');
+                if (mobileIcon) mobileIcon.className = 'fa-solid fa-moon text-[11px] text-indigo-500';
             }
 
             const themeLabel = document.getElementById('settings-theme-label');
             if (themeLabel) {
-                themeLabel.textContent = theme === 'system' ? 'Auto (System)' : (theme === 'dark' ? 'Dark Mode' : 'Light Mode');
+                if (theme === 'diwali') {
+                    themeLabel.textContent = 'Diwali Festive 🪔';
+                    themeLabel.className = 'text-[10px] font-mono text-amber-400 font-bold uppercase';
+                } else if (theme === 'dark') {
+                    themeLabel.textContent = 'Dark Mode';
+                    themeLabel.className = 'text-[10px] font-mono text-cyan-400 font-bold uppercase';
+                } else if (theme === 'light') {
+                    themeLabel.textContent = 'Light Mode';
+                    themeLabel.className = 'text-[10px] font-mono text-cyan-600 font-bold uppercase';
+                } else {
+                    themeLabel.textContent = 'Auto (System)';
+                    themeLabel.className = 'text-[10px] font-mono text-slate-400 font-bold uppercase';
+                }
             }
 
-            ['light', 'dark', 'system'].forEach(t => {
+            ['light', 'dark', 'diwali', 'system'].forEach(t => {
                 const btn = document.getElementById(`theme-btn-${t}`);
                 if (btn) {
                     if (t === theme) {
-                        btn.className = 'py-2 px-2 rounded-xl text-xs font-bold clay-pill flex items-center justify-center gap-1.5 transition bg-cyan-50 dark:bg-cyan-900/50 text-cyan-700 dark:text-cyan-300 border border-cyan-300 dark:border-cyan-700 shadow-sm';
+                        if (t === 'diwali') {
+                            btn.className = 'py-2 px-1 sm:px-2 rounded-xl text-xs font-bold clay-pill flex items-center justify-center gap-1 transition bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-400 dark:border-amber-600 shadow-sm';
+                        } else {
+                            btn.className = 'py-2 px-1 sm:px-2 rounded-xl text-xs font-bold clay-pill flex items-center justify-center gap-1 transition bg-cyan-50 dark:bg-cyan-900/50 text-cyan-700 dark:text-cyan-300 border border-cyan-300 dark:border-cyan-700 shadow-sm';
+                        }
                     } else {
-                        btn.className = 'py-2 px-2 rounded-xl text-xs font-bold clay-pill flex items-center justify-center gap-1.5 transition text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#1e293b]';
+                        btn.className = 'py-2 px-1 sm:px-2 rounded-xl text-xs font-bold clay-pill flex items-center justify-center gap-1 transition text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#1e293b]';
                     }
                 }
             });
         }
 
         function toggleTheme() {
-            const isCurrentlyDark = document.documentElement.classList.contains('dark');
-            const nextTheme = isCurrentlyDark ? 'light' : 'dark';
+            let nextTheme = 'diwali';
+            if (activeThemeMode === 'diwali') {
+                nextTheme = 'light';
+            } else if (activeThemeMode === 'light') {
+                nextTheme = 'dark';
+            } else if (activeThemeMode === 'dark') {
+                nextTheme = 'diwali';
+            } else {
+                nextTheme = 'diwali';
+            }
             playTactileSound('toggle');
             applyTheme(nextTheme, true);
         }

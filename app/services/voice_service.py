@@ -110,6 +110,7 @@ ACTION_PATTERNS = [
     (r"\b(close\s+settings|settings\s+band)\b", "close_settings", "Closing settings."),
     (r"\b(open\s+browser|chrome\s+tools|browser\s+kholo|open\s+chrome)\b", "open_browser", "Opening Chrome tools."),
     (r"\b(toggle\s+theme|dark\s+mode|light\s+mode|theme\s+badlo)\b", "toggle_theme", "Toggling theme."),
+    (r"\b(diwali\s+theme|diwali\s+mode|diwali\s+lagao|deepavali\s+theme)\b", "diwali_theme", "Activating Diwali theme! Shubh Deepavali."),
     (r"\b(new\s+session|new\s+chat|naya\s+session|naya\s+chat)\b", "new_session", "Starting a new session."),
     (r"\b(open\s+analytics|show\s+analytics|system\s+pulse|analytics\s+kholo|stats\s+dikhao)\b", "open_analytics", "Opening analytics dashboard.")
 ]
