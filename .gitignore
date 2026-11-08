@@ -25,6 +25,7 @@ venv/
 scratch/
 .pm2/
 dump.pm2
+supabase/.temp/
 
 # OS
 .DS_Store
