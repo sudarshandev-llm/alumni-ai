@@ -57,8 +57,9 @@ flowchart TB
 | **Voice 10-Turn Benchmark** | `96,825.8 ms` total | `60,292.0 ms` total (`-37.7%`) | 10 canonical turns, `6,029.2 ms` mean turn latency (Nov 2 2026) |
 | **Multi-User & Failover Suite** | — | `15/15` passed | Local SQLite (`verify_app.py`), observed Groq 429 -> `gemini_free` failover (`4,188.3 ms` avg across 3 queries) |
 | **Identity & Security Suite** | — | `100%` passed | Local SQLite (`test_identity_security.py`) |
-| **Production p95 Chat Latency** | — | `[TODO: ADD VERIFIED METRIC]` | Measure p95 over 7-day production `analytics_events` window |
-| **Weekly Active Authenticated Users** | — | `[TODO: ADD VERIFIED METRIC]` | Export distinct non-test `user_id` count from production DB |
+| **Current Production Cold Load** | — | `1,516 ms` FCP/LCP, `CLS: 0` | Measured via headless Chromium on `alumni-ai-teamalum.vercel.app` (`98.5 KB` HTML + `155.0 KB` static assets incl. KaTeX) |
+| **Production Latency (`analytics_events`)** | — | `p50: 7,442 ms`, `p95: 35,717 ms`, `mean: 11,337 ms` | Measured across `228` production Postgres events (`201` success); `groq` primary tier mean `839 ms` (`10` events) |
+| **Production DB Accounts & Traffic** | — | `98` accounts (`39` registered / `59` guest), `143` sessions, `387` messages | Aggregate production Postgres query; `visitor_events`: `137` visits / `87` unique visitors |
 
 ---
 
