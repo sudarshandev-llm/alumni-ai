@@ -1,123 +1,88 @@
 # Alumni AI
 
-**Alumni AI** is a full-stack AI workspace built by **Team Alum** — multi-mode intelligence, an interactive voice companion **May**, a 3D mascot **Pengu**, persistent chat sessions, and a resilient AI engine that keeps working when an individual provider is unavailable.
-
-- **Startup & Founder**: Sudarshan Hadmode — *Startup & Founder of Team Alum, Alumni AI Developer*
+A fault-tolerant multi-mode AI workspace built with FastAPI, dual SQLite WAL / Supabase PostgreSQL persistence, and a deadline-clamped 10-tier LLM failover router. It addresses serverless cold-start latency, upstream rate-limit (HTTP 429) cascades, and multi-user tenant isolation while serving text chat, bilingual Hindi/English voice synthesis, document analysis, and sandboxed educational code execution.
 
 ---
 
-## Features
+## System Architecture
 
-| | |
-|---|---|
-| **Three intelligence modes** | 🎓 Professional (scholarly rigor) · 📖 Basic (simple, friendly) · 😏 Sarcastic (senior-dev banter, accurate answers) |
-| **Resilient AI engine** | Automatic failover keeps responses flowing when a provider is rate-limited or down. The provider order and configuration are private. |
-| **Voice assistant "May"** | Hindi, Hinglish & Indian English detection with neural TTS — concise answers by default, silent on small talk, voice-controlled UI actions |
-| **Sessions & chat history** | Email-bound accounts with strict per-user isolation — nobody can read another user's sessions. Powered by Supabase Postgres. |
-| **Sign-in options** | Google Sign-In (server-verified OAuth credentials), username/password, and guest access that politely asks for a display name first |
-| **3D companion "Pengu"** | Interactive SVG mascot with eye/flipper physics, shy & happy states |
-| **System Pulse analytics** | Founder-only (`is_team_alum`) latency/provider/mode dashboards — 403-locked for everyone else |
-| **Extras** | YouTube educational embeds with channel deduplication, file attachments, text research pipeline, dark claymorphic UI, mobile-first layout |
+```mermaid
+flowchart TB
+    U[Browser Client: Precompiled Tailwind + SSE + Web Audio] -->|Bearer Token| API[FastAPI App: app.main:app]
+    API --> AUTH[Auth Router: Google OAuth / PBKDF2-SHA256 / Guest Guard]
+    API --> CHAT[Chat & Research Routers]
+    API --> VOICE[Voice Router: May hi-IN / en-IN + Sarvam Bulbul TTS]
+    API --> TOOLS[Tools Router: /api/tools]
 
----
+    CHAT --> ROUTER[10-Tier Inference Router<br/>42s Deadline Clamp + 60s/900s Breakers]
+    ROUTER --> P1[Tier 1: Groq]
+    ROUTER --> P2[Tier 2: Gemini Flash Lite]
+    ROUTER --> P3[Tier 3-9: OpenRouter / OpenCode Zen / Qwen / Ollama / Cerebras / Mistral / GitHub]
+    ROUTER --> P10[Tier 10: Deterministic Offline Fallback]
 
-## Architecture
+    TOOLS --> SSRF[browser_service.py<br/>DNS/IP SSRF Guard + httpx Chrome UA + DDG HTML]
+    TOOLS --> AST[code_sandbox.py<br/>AST Whitelist exec Sandbox]
+    CHAT --> PYMUPDF[PyMuPDF + Attachment Observer]
 
-```
-alumni-ai/
-├── app/
-│   ├── main.py              # FastAPI app, routers, static mount
-│   ├── config.py            # Env settings — ALL secrets come from .env (never committed)
-│   ├── database.py          # Dual-mode DB layer: Supabase Postgres (prod) or SQLite (local)
-│   ├── security.py          # Token auth dependency
-│   ├── models.py            # Pydantic schemas
-│   ├── routes/
-│   │   ├── auth.py          # /api/auth — password, verified Google OAuth, guest
-│   │   ├── chat.py          # /api/chat — sessions, messages, AI responses
-│   │   ├── sessions.py      # /api/sessions
-│   │   ├── voice.py         # /api/voice — May
-│   │   ├── browser.py       # /api/tools
-│   │   ├── research.py      # /api/research
-│   │   ├── youtube.py       # /api/youtube
-│   │   ├── files.py         # /api/files — attachments
-│   │   └── analytics.py     # /api/analytics — founder-only
-│   └── services/
-│       ├── ai_service.py    # AI response orchestration
-│       ├── voice_service.py # May: language detection, TTS, speech formatting
-│       ├── browser_service.py
-│       └── code_sandbox.py
-├── static/
-│   └── index.html           # Single-file UI (login, workspace, Pengu, May)
-├── vercel.json              # Function config (python3.12, maxDuration)
-├── pyproject.toml           # Vercel entrypoint: app.main:app
-├── requirements.txt
-├── .env.example             # Template — copy to .env and fill in
-└── run.bat                  # Local Windows runner
+    AUTH & CHAT & VOICE --> DB[(Dual Persistence Layer<br/>SQLite WAL Local / Supabase Postgres + RLS Prod)]
 ```
 
-**Database tables:** `users`, `auth_tokens`, `sessions`, `messages`, `analytics_events` — created automatically on first startup.
+---
+
+## Algorithmic & Engineering Mechanics
+
+1. **Deadline-Clamped Provider Timeout Allocation (`app/services/ai_service.py`)**:
+   - Because Vercel serverless Python functions terminate at `60s`, the failover chain initializes a hard budget $t_{\text{deadline}} = t_0 + 42.0\text{s}$ (`chain_deadline`), reserving serialization headroom before returning a response.
+   - Each upstream provider timeout is dynamically bounded by remaining budget:
+     $$t_{\text{tier}} = \max\!\left(3.0,\ \min\!\left(c_{\text{cap}},\ (t_{\text{deadline}} - t_{\text{now}}) - 4.0\right)\right)$$
+   - Tiers skip immediately if `_rem() < 7.0` (or `6.0` for Gemini) or if elapsed chain time exceeds `25.0s` (`_fast_path_open()`).
+2. **In-Memory Circuit Breakers (`_TIER_CIRCUIT_BREAKERS`)**:
+   - On HTTP `429`, `ITPM limit`, or quota exhaustion errors, `_check_and_trip_tier()` marks the tier open for `60.0s`, preventing subsequent requests on the same worker from paying timeout penalties. Tier 4 (OpenCode Zen) uses a `900.0s` cooldown (`_TIER1_COOLDOWN_UNTIL`) after repeated policy/usage-limit failures.
+3. **Bounded History Packing (`_recent_history`)**:
+   - Conversation history is truncated backwards to at most `12` messages (`max_messages=12`), `16,000` total characters (`max_chars=16_000`), and `6,000` characters per message to stabilize prompt token budgets and prevent context-window ITPM rejections.
+4. **Cold-Start DDL Optimization (`app/database.py`)**:
+   - `_pg_schema_ready()` probes all 8 tables and 7 indexes in a single `to_regclass` / `pg_indexes` query, replacing 14 sequential cold-start DDL round-trips when the Postgres schema is already initialized.
+5. **Credential Security**:
+   - Passwords use `PBKDF2-SHA256` at `260,000` iterations (`_PBKDF2_ITERATIONS`), transparently upgrading legacy SHA-256 digests on successful login. Google Sign-In tokens are verified server-side; guest logins generate synthetic emails server-side and strip reserved/impersonation usernames.
 
 ---
 
-## Quick Start (Local)
+## Benchmarks
 
-Requires **Python 3.11+**.
+| Metric / Suite | Measured Before | Measured After | Source / Conditions |
+| :--- | :--- | :--- | :--- |
+| **First-Load LCP** | `~13.0 s` | `~0.87 s` | Warm Vercel function, fresh cache (`SESSION_CHECKPOINT.md`, Oct 25 2026) |
+| **First-Load DCL** | `~12.0 s` | `~0.68 s` | Warm Vercel function, precompiled Tailwind + self-hosted JS |
+| **Initial Transfer Payload** | `1,040 KB` | `53 KB` | Replaced 1 MB PNG logo with 2.5 KB WebP + removed runtime Tailwind CDN |
+| **Voice 10-Turn Benchmark** | `96,825.8 ms` total | `60,292.0 ms` total (`-37.7%`) | 10 canonical turns, `6,029.2 ms` mean turn latency (Nov 2 2026) |
+| **Multi-User & Failover Suite** | — | `15/15` passed | Local SQLite (`verify_app.py`), observed Groq 429 -> `gemini_free` failover (`4,188.3 ms` avg across 3 queries) |
+| **Identity & Security Suite** | — | `100%` passed | Local SQLite (`test_identity_security.py`) |
+| **Production p95 Chat Latency** | — | `[TODO: ADD VERIFIED METRIC]` | Measure p95 over 7-day production `analytics_events` window |
+| **Weekly Active Authenticated Users** | — | `[TODO: ADD VERIFIED METRIC]` | Export distinct non-test `user_id` count from production DB |
+
+---
+
+## Known Limitations & Failure Modes
+
+1. **Non-Distributed Serverless Circuit Breakers & Caches**: `_TIER_CIRCUIT_BREAKERS` (`ai_service.py`) and `_VOICE_SESSION_CACHE` (`voice_service.py`) reside in process memory. On Vercel serverless, state resets on cold starts and does not propagate across concurrent function instances.
+2. **Search Scraper Fragility (`browser_service.py`)**: Web search scrapes `https://html.duckduckgo.com/html/` rather than running headless Chromium or a paid search API. Under anti-bot throttling (observed as `HTTP 202 Accepted` during live test execution), `search_web()` returns static fallback academic links rather than live web snippets.
+3. **In-Process AST Sandbox (`code_sandbox.py`)**: `execute_python_code()` validates the Python AST to block imports, dunder attributes, and unsafe builtins, but executes inside the API worker's Python process. The `timeout: int = 5` parameter is not enforced via subprocess/cgroups isolation, leaving the route vulnerable to CPU-bound loops (`while True: pass`) or large integer exponents until the function times out.
+4. **Buffered SSE Streaming (`app/routes/chat.py`)**: `/api/chat/stream` awaits the full non-streaming `generate_ai_response()` completion before emitting chunked SSE frames, so time-to-first-token (TTFT) equals full upstream generation latency.
+
+---
+
+## Local Setup (Under 3 Commands)
 
 ```bash
-git clone https://github.com/teamalumorg-develop/alumni-ai.git
-cd alumni-ai
+git clone https://github.com/Team-Alum/alumni-ai.git && cd alumni-ai && copy .env.example .env
 pip install -r requirements.txt
-copy .env.example .env       # Windows (use cp on macOS/Linux)
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
 ```
 
-Edit `.env` — at minimum set `DATABASE_URL` (Supabase) or leave it empty to use local SQLite. AI provider credentials are optional and configured privately; the engine degrades gracefully when a provider is not available.
-
-```bash
-run.bat
-# or: python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
-```
-
-Open **http://127.0.0.1:8000**
-
----
-
-## Environment Variables
-
-| Variable | Purpose | Required |
-|---|---|---|
-| `DATABASE_URL` | Supabase Postgres connection string (URI). Empty = local SQLite mode | Production |
-| `GOOGLE_CLIENT_ID` | Google OAuth Web client ID for Sign-In button | Google login |
-| `SARVAM_API_KEY` | May's neural voice | Voice |
-| AI provider credentials | Configured privately via `.env` or the hosting provider's environment settings | Production |
-
-> **Security:** secrets live only in `.env` — it is gitignored. Never hardcode keys in source.
-
----
-
-## Deploy (Vercel)
-
-1. Push this repo to GitHub and import it at [vercel.com/new](https://vercel.com/new)
-2. Vercel auto-detects FastAPI via `pyproject.toml` — zero config needed
-3. Add the environment variables above in **Project Settings → Environment Variables**
-4. Deploy → your app is live at `https://<project>.vercel.app`
-5. Add that URL to your Google OAuth client's **Authorized JavaScript origins**
-
-The first cold start creates all database tables automatically in Supabase.
-
----
-
-## Testing
-
-```bash
-python verify_app.py
-```
-
-Runs the full multi-user suite — authentication, privacy isolation, chat, voice, analytics, and Google spoof-rejection — against whichever database `DATABASE_URL` points to.
+*(On macOS/Linux replace `copy` with `cp`. Leave `DATABASE_URL` unset in `.env` to run in zero-config local SQLite WAL mode. Run tests safely against local SQLite with `DATABASE_URL=local-sqlite python verify_app.py`.)*
 
 ---
 
 ## Credits
 
-Built by **Team Alum**.
-
-*Startup & Founder of Team Alum, Sudarshan & Soham • All Rights Reserved*
+Built by **Sudarshan Sunil Hadmode** and **Soham Arvind Takale** (**Team Alum**). See [ARCHITECTURE.md](ARCHITECTURE.md) for detailed design rationale.
