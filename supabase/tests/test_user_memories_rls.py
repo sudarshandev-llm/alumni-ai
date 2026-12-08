@@ -12,10 +12,9 @@ import os
 import psycopg
 from psycopg.errors import InsufficientPrivilege, CheckViolation, Error
 
-DATABASE_URL = os.getenv(
-    "DATABASE_URL",
-    "postgresql://postgres.augxohaetaarsydxqhcd:%40COPNERSLAB2026@aws-0-ap-northeast-1.pooler.supabase.com:6543/postgres"
-)
+DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
+if not DATABASE_URL:
+    raise RuntimeError("DATABASE_URL environment variable must be set to run RLS tests.")
 
 def test_user_memories_rls():
     user_a = "11111111-1111-1111-1111-111111111111"
