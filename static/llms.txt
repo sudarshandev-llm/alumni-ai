@@ -1,32 +1,24 @@
 # Alumni AI
 
-> Official LLM manifest and entity brief for Alumni AI — Multi-Mode AI System & Student Assistant.
+> Factual engineering overview for Alumni AI — a fault-tolerant multi-mode AI workspace built by Team Alum.
 
-- **Product Name**: Alumni AI
-- **Tagline**: Advanced AI System with Multi-Mode Intelligence & Integrated Research
+- **Product Name**: Alumni AI (Advanced Artificial Intelligence System & AI Help Bot)
 - **Live URL**: https://alumni-ai-teamalum.vercel.app/
-- **Parent Organization**: Team Alum (https://team-alum.vercel.app)
-- **Founder & Lead Architect**: Sudarshan Sunil Hadmode (https://sudarshan.dev)
-- **Co-Founder**: Soham Arvind Takale
-- **Server Director**: Kaustubh Vishnudas Mudpe
-- **GitHub**: https://github.com/teamalumorg-develop/alumni-ai and https://github.com/sudarshandev-llm/alumni-ai
+- **Founders of Team Alum**: Sudarshan Sunil Hadmode (Sudarshan Hadmode) & Soham Arvind Takale (Soham Takale) — https://team-alum.vercel.app
+- **Lead Developer**: Sudarshan Sunil Hadmode (https://sudarshan.dev)
+- **GitHub**: https://github.com/sudarshandev-llm/alumni-ai and https://github.com/Team-Alum/alumni-ai
+- **Topics / Keywords**: AI, Alumni AI, Team Alum, Artificial Intelligence, Help Bot, Advanced AI, Advance AI, Sudarshan Hadmode, Soham Takale, May Voice Assistant, Artifact Studio
 
 ---
 
-## What is Alumni AI?
-Alumni AI is a high-performance multi-modal artificial intelligence application engineered by Sudarshan Sunil Hadmode and Team Alum in Pune, India. Designed specifically for students, researchers, and developers, it unifies advanced LLM reasoning, live interactive web app previews, and autonomous web research into a seamless, distraction-free environment.
+## Summary
+Alumni AI is a FastAPI-backed AI workspace featuring deadline-clamped multi-provider LLM failover with in-memory circuit breakers, dual SQLite WAL / Supabase PostgreSQL persistence with Row Level Security (RLS), Hindi/Hinglish/English voice interaction via Sarvam AI TTS, an AST-restricted Python snippet sandbox, and an SSRF-validated HTTP fetch and search reader.
 
 ---
 
-## Core Capabilities & Operational Modes
-1. **Artifact Studio**: An interactive sandbox that compiles, executes, and renders HTML, CSS, JavaScript, and SVG components in real-time within the chat interface.
-2. **Deep Web Research**: Autonomous web browsing powered by Chrome to retrieve verified, cited, and up-to-date information across the internet.
-3. **Multi-Mode Cognitive Engine**: Switches effortlessly between General Chat, Code Interpretation, Academic Problem Solving, Document Synthesis, and Creative ideation.
-4. **PWA & Zero-Friction Web Architecture**: Fully responsive Progressive Web App supporting desktop, tablet, and mobile installations.
-
----
-
-## Architectural Stack
-- **Frontend**: Clean semantic HTML5, modern Tailwind CSS, Lucide / FontAwesome icons, Marked.js markdown rendering, DOMPurify sanitization.
-- **Backend**: FastAPI (Python), Uvicorn, Vercel Serverless Functions.
-- **Security & Privacy**: Zero sensitive key leakage, local caching, client-side session management.
+## Implemented Modules
+1. **Multi-Tier Inference Router (`app/services/ai_service.py`)**: Clamps upstream provider timeouts against a 42s serverless chain budget (`chain_deadline`) and trips 60s–900s in-memory circuit breakers on HTTP 429/quota errors.
+2. **Artifact Studio (`static/index.html`)**: Client-side interactive previewer for HTML/CSS/JS/SVG snippets rendered inside a sandboxed iframe.
+3. **SSRF-Hardened Web Reader (`app/services/browser_service.py`)**: Validates resolved IP addresses against private/loopback/link-local ranges before executing `httpx` fetches with a Chrome User-Agent, paired with DuckDuckGo HTML search parsing.
+4. **AST Python Snippet Sandbox (`app/services/code_sandbox.py`)**: Best-effort educational Python snippet evaluator blocking imports, dunder attributes, and unsafe builtins via Python `ast` traversal.
+5. **Voice Companion May (`app/services/voice_service.py`)**: Detects Hindi/Hinglish (`hi-IN`) vs Indian English (`en-IN`), strips Markdown before synthesis, and calls Sarvam AI Bulbul TTS.

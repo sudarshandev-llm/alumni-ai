@@ -1,6 +1,22 @@
-# Alumni AI
+# Alumni AI — Advanced Artificial Intelligence & Smart Help Bot
 
-A fault-tolerant multi-mode AI workspace built with FastAPI, dual SQLite WAL / Supabase PostgreSQL persistence, and a deadline-clamped 10-tier LLM failover router. It addresses serverless cold-start latency, upstream rate-limit (HTTP 429) cascades, and multi-user tenant isolation while serving text chat, bilingual Hindi/English voice synthesis, document analysis, and sandboxed educational code execution.
+**Live App:** [https://alumni-ai-teamalum.vercel.app/](https://alumni-ai-teamalum.vercel.app/) · **Founders of Team Alum:** **Sudarshan Hadmode** (`@sudarshandev-llm`) & **Soham Takale**
+
+A fault-tolerant **Advanced AI** workspace and **AI Help Bot** built with FastAPI, dual SQLite WAL / Supabase PostgreSQL persistence, and a deadline-clamped 10-tier LLM failover router. It addresses serverless cold-start latency, upstream rate-limit (HTTP 429) cascades, and multi-user tenant isolation while serving text chat, bilingual Hindi/English voice synthesis (**May**), document analysis, **Artifact Studio** live previews, and sandboxed educational code execution.
+
+> **Search & Discovery:** `AI` · `Alumni AI` · `Team Alum` · `Artificial Intelligence` · `Help Bot` · `Advanced AI` · `Advance AI` · `Sudarshan Hadmode` · `Soham Takale`
+
+---
+
+## UI Showcase
+
+| Login (Burgundy & Cream 30° Diagonal + 3D Blocks) | Login (Rose & Blush 30° Diagonal + 3D Blocks) |
+| :---: | :---: |
+| ![Alumni AI Login Burgundy & Cream](docs/screenshots/login-burgundy-cream.jpg) | ![Alumni AI Login Rose & Blush](docs/screenshots/login-rose-blush.jpg) |
+
+| Workspace (Rose & Blush) | Workspace (Burgundy & Cream) | Workspace (Light Mode) |
+| :---: | :---: | :---: |
+| ![Alumni AI Workspace Rose & Blush](docs/screenshots/workspace-rose-blush.jpg) | ![Alumni AI Workspace Burgundy & Cream](docs/screenshots/workspace-burgundy-cream.jpg) | ![Alumni AI Workspace Light](docs/screenshots/workspace-light.jpg) |
 
 ---
 

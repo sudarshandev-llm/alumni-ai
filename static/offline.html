@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Offline — Alumni AI</title>
+    <meta name="theme-color" content="#070709">
+    <link rel="icon" type="image/png" href="/icon-192.png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            color-scheme: dark;
+            --bg: #070709;
+            --surface: #101014;
+            --border: rgba(255, 255, 255, 0.14);
+            --text: #f4f4f5;
+            --muted: #8e8e98;
+            --accent: #22d3ee;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        html, body {
+            height: 100%;
+            width: 100%;
+            background: var(--bg);
+            color: var(--text);
+            font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+            overflow: hidden;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        /* Subtle matte grain + radial vignette inspired by Canva template DAHdJ4k65Lo */
+        .stage {
+            position: relative;
+            min-height: 100dvh;
+            width: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: space-between;
+            padding: calc(2.25rem + env(safe-area-inset-top)) 1.5rem calc(2.5rem + env(safe-area-inset-bottom));
+            background:
+                radial-gradient(900px 520px at 50% 45%, rgba(255, 255, 255, 0.035), transparent 65%),
+                radial-gradient(600px 400px at 20% 80%, rgba(34, 211, 238, 0.04), transparent 70%),
+                var(--bg);
+            isolation: isolate;
+        }
+
+        .stage::before {
+            content: "";
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+            opacity: 0.035;
+            background-image: radial-gradient(rgba(255, 255, 255, 0.8) 0.5px, transparent 0.5px);
+            background-size: 16px 16px;
+            z-index: 0;
+        }
+
+        /* Top pill badge (matching Canva "Cera & Rye" pill) */
+        .brand-pill {
+            position: relative;
+            z-index: 2;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+            padding: 0.45rem 1.25rem;
+            border-radius: 999px;
+            border: 1px solid var(--border);
+            background: rgba(18, 18, 22, 0.72);
+            backdrop-filter: blur(10px);
+            font-size: 0.8rem;
+            font-weight: 500;
+            letter-spacing: 0.04em;
+            color: #d4d4d8;
+            animation: fadeDown 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+        }
+
+        .brand-dot {
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background: #f59e0b;
+            box-shadow: 0 0 8px rgba(245, 158, 11, 0.65);
+            animation: pulseDot 2.2s ease-in-out infinite;
+        }
+
+        /* Centerpiece: Bold stacked typography + floating liquid-glass orbs */
+        .hero {
+            position: relative;
+            z-index: 2;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 100%;
+            max-width: 720px;
+            min-height: 280px;
+            user-select: none;
+            animation: fadeScale 0.8s cubic-bezier(0.22, 1, 0.36, 1) both;
+        }
+
+        .hero-text {
+            position: relative;
+            z-index: 1;
+            text-align: center;
+            font-size: clamp(3.2rem, 11vw, 6.4rem);
+            font-weight: 800;
+            line-height: 0.94;
+            letter-spacing: -0.04em;
+            color: #d4d4d8;
+            text-shadow: 0 12px 40px rgba(0, 0, 0, 0.8);
+        }
+
+        .hero-text span {
+            display: block;
+        }
+
+        /* Floating translucent water-droplet spheres with lively organic motion */
+        .orb {
+            position: absolute;
+            border-radius: 48% 52% 55% 45% / 46% 54% 46% 54%;
+            pointer-events: none;
+            z-index: 2;
+            background:
+                radial-gradient(circle at 28% 22%, rgba(255, 255, 255, 0.72) 0%, rgba(255, 255, 255, 0.22) 11%, rgba(255, 255, 255, 0.03) 34%, transparent 62%),
+                radial-gradient(circle at 74% 78%, rgba(186, 230, 253, 0.22) 0%, rgba(255, 255, 255, 0.08) 28%, transparent 58%),
+                radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.015) 58%, rgba(255, 255, 255, 0.14) 93%, rgba(255, 255, 255, 0.34) 100%);
+            backdrop-filter: blur(2.5px) contrast(1.16) brightness(1.08) saturate(1.15);
+            -webkit-backdrop-filter: blur(2.5px) contrast(1.16) brightness(1.08) saturate(1.15);
+            box-shadow:
+                inset 0 2px 6px rgba(255, 255, 255, 0.45),
+                inset 0 -8px 18px rgba(0, 0, 0, 0.32),
+                0 18px 40px rgba(0, 0, 0, 0.45);
+            border: 1px solid rgba(255, 255, 255, 0.28);
+            will-change: transform, border-radius;
+        }
+
+        .orb::after {
+            content: "";
+            position: absolute;
+            top: 14%;
+            left: 18%;
+            width: 24%;
+            height: 14%;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.65);
+            filter: blur(1.5px);
+            transform: rotate(-28deg);
+        }
+
+        .orb-main {
+            width: clamp(148px, 28vw, 220px);
+            height: clamp(148px, 28vw, 220px);
+            animation: floatMain 6.5s ease-in-out infinite;
+        }
+
+        .orb-left {
+            width: clamp(82px, 15vw, 122px);
+            height: clamp(82px, 15vw, 122px);
+            border-radius: 54% 46% 42% 58% / 52% 48% 52% 48%;
+            animation: floatLeft 7.2s ease-in-out infinite;
+        }
+
+        .orb-right {
+            width: clamp(76px, 14vw, 114px);
+            height: clamp(76px, 14vw, 114px);
+            border-radius: 44% 56% 52% 48% / 56% 44% 56% 44%;
+            animation: floatRight 6.8s ease-in-out infinite;
+        }
+
+        /* Bottom copy & action (matching Canva template footer) */
+        .footer-copy {
+            position: relative;
+            z-index: 2;
+            text-align: center;
+            max-width: 520px;
+            animation: fadeUp 0.75s cubic-bezier(0.22, 1, 0.36, 1) 0.1s both;
+        }
+
+        .caption {
+            font-size: clamp(0.76rem, 1.8vw, 0.92rem);
+            font-weight: 400;
+            letter-spacing: 0.08em;
+            line-height: 1.75;
+            text-transform: uppercase;
+            color: #a1a1aa;
+        }
+
+        .inline-retry {
+            background: none;
+            border: 0;
+            padding: 0;
+            color: #f4f4f5;
+            font: inherit;
+            letter-spacing: inherit;
+            text-transform: inherit;
+            text-decoration: underline;
+            text-underline-offset: 4px;
+            text-decoration-color: rgba(255, 255, 255, 0.55);
+            cursor: pointer;
+            transition: color 0.2s ease, text-decoration-color 0.2s ease;
+        }
+
+        .inline-retry:hover {
+            color: var(--accent);
+            text-decoration-color: var(--accent);
+        }
+
+        .actions {
+            margin-top: 1.35rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.75rem;
+            flex-wrap: wrap;
+        }
+
+        .btn-matte {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.5rem;
+            padding: 0.72rem 1.45rem;
+            border-radius: 999px;
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            background: #141418;
+            color: #f4f4f5;
+            font-size: 0.8rem;
+            font-weight: 600;
+            letter-spacing: 0.02em;
+            cursor: pointer;
+            transition: background 0.2s ease, border-color 0.2s ease, transform 0.15s ease;
+        }
+
+        .btn-matte:hover {
+            background: #1c1c22;
+            border-color: rgba(34, 211, 238, 0.45);
+        }
+
+        .btn-matte:active {
+            transform: scale(0.97);
+        }
+
+        .status {
+            margin-top: 0.85rem;
+            min-height: 1.2em;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.72rem;
+            color: var(--muted);
+        }
+
+        @keyframes floatMain {
+            0%, 100% {
+                transform: translate3d(-10%, -8%, 0) scale(1) rotate(0deg);
+                border-radius: 48% 52% 55% 45% / 46% 54% 46% 54%;
+            }
+            33% {
+                transform: translate3d(16%, -18%, 0) scale(1.05) rotate(6deg);
+                border-radius: 54% 46% 48% 52% / 52% 44% 56% 48%;
+            }
+            66% {
+                transform: translate3d(8%, 12%, 0) scale(0.96) rotate(-5deg);
+                border-radius: 44% 56% 52% 48% / 48% 56% 44% 52%;
+            }
+        }
+
+        @keyframes floatLeft {
+            0%, 100% {
+                transform: translate3d(-135%, -34%, 0) scale(1) rotate(0deg);
+                border-radius: 54% 46% 42% 58% / 52% 48% 52% 48%;
+            }
+            50% {
+                transform: translate3d(-96%, 14%, 0) scale(1.08) rotate(-10deg);
+                border-radius: 46% 54% 56% 44% / 44% 56% 44% 56%;
+            }
+        }
+
+        @keyframes floatRight {
+            0%, 100% {
+                transform: translate3d(124%, 52%, 0) scale(1) rotate(0deg);
+                border-radius: 44% 56% 52% 48% / 56% 44% 56% 44%;
+            }
+            50% {
+                transform: translate3d(88%, -26%, 0) scale(1.07) rotate(10deg);
+                border-radius: 56% 44% 46% 54% / 46% 54% 46% 54%;
+            }
+        }
+
+        @keyframes pulseDot {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.45; transform: scale(0.85); }
+        }
+
+        @keyframes fadeDown {
+            from { opacity: 0; transform: translateY(-10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        @keyframes fadeScale {
+            from { opacity: 0; transform: scale(0.96); }
+            to { opacity: 1; transform: scale(1); }
+        }
+
+        @keyframes fadeUp {
+            from { opacity: 0; transform: translateY(12px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after {
+                animation-duration: 0.01ms !important;
+                animation-iteration-count: 1 !important;
+                transition-duration: 0.01ms !important;
+            }
+        }
+    </style>
+</head>
+<body>
+    <main class="stage">
+        <div class="brand-pill">
+            <span class="brand-dot" aria-hidden="true"></span>
+            <span>Alumni AI</span>
+        </div>
+
+        <section class="hero" aria-label="Offline notice">
+            <h1 class="hero-text">
+                <span>You're</span>
+                <span>offline</span>
+            </h1>
+            <div class="orb orb-left" aria-hidden="true"></div>
+            <div class="orb orb-main" aria-hidden="true"></div>
+            <div class="orb orb-right" aria-hidden="true"></div>
+        </section>
+
+        <section class="footer-copy">
+            <p class="caption">
+                The connection seems to be missing.<br>
+                Perhaps it's time to <button type="button" class="inline-retry" onclick="retryConnection()">reconnect</button>?
+            </p>
+            <div class="actions">
+                <button type="button" class="btn-matte" onclick="retryConnection()">Try Again</button>
+            </div>
+            <div class="status" id="status" role="status" aria-live="polite"></div>
+        </section>
+    </main>
+
+    <script>
+        async function retryConnection() {
+            var status = document.getElementById('status');
+            status.textContent = 'Checking connection...';
+            try {
+                var res = await fetch('/api/auth/config', { method: 'GET', cache: 'no-store' });
+                if (res.ok) {
+                    status.textContent = 'Connected — returning to Alumni AI...';
+                    location.replace('/');
+                    return;
+                }
+            } catch (e) {}
+            status.textContent = navigator.onLine
+                ? 'Server unreachable right now. Please try again in a moment.'
+                : 'Still offline. Check your Wi-Fi or mobile data.';
+        }
+
+        window.addEventListener('online', function () {
+            document.getElementById('status').textContent = 'Back online — reconnecting...';
+            setTimeout(function () { retryConnection(); }, 450);
+        });
+    </script>
+</body>
+</html>
